@@ -8,7 +8,7 @@ ALLOWED_ORIGINS = ""
 [[d1_databases]]
 binding = "DB"
 database_name = "godeye-db"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "633a631e-d192-4dda-9962-1df3a62fc623"
 migrations_dir = "schema"
 
 [assets]
