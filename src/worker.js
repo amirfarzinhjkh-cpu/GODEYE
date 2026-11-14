@@ -42,6 +42,10 @@ export default {
       return new Response(null, { headers: cors });
     }
 
+    if (url.pathname === "/tracker.js" && request.method === "GET") {
+      return env.ASSETS.fetch(request);
+    }
+
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ ok: true, service: "GODEYE" });
     }
