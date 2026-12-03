@@ -20,7 +20,7 @@ class IngestionTests(unittest.TestCase):
         self.assertEqual(parse_openphish(payload), ["https://phish.example/login"])
 
     def test_gambling_domain_list_formats(self):
-        payload = b"# comment\\nexample.com\\n0.0.0.0 casino.example\\n||bet.example^\\n"
+        payload = b"# comment\nexample.com\n0.0.0.0 casino.example\n||bet.example^\n"
         self.assertEqual(
             parse_domain_list(payload),
             ["example.com", "casino.example", "bet.example"],
