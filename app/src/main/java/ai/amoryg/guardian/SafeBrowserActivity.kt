@@ -128,6 +128,7 @@ class SafeBrowserActivity : Activity() {
 
         val verdict = riskEngine.evaluate(
             RiskSignals(
+                confirmedGamblingDomain = analysis.isKnownGamblingDomain,
                 gamblingKeywordMatches = analysis.gamblingKeywordMatches,
                 bettingOrCasinoIndicators = analysis.bettingOrCasinoIndicators,
                 suspectedMirrorDomain = analysis.suspectedMirrorDomain,
