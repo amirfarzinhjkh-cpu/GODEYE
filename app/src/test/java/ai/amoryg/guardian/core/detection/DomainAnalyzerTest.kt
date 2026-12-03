@@ -22,6 +22,12 @@ class DomainAnalyzerTest {
         assertTrue(result!!.isKnownGamblingDomain)
     }
 
+    @Test fun recognizesSubdomainsOfKnownDomain() {
+        val result = DomainAnalyzer(setOf("blocked.example"))
+            .analyze("https://www.blocked.example/login")
+        assertTrue(result!!.isKnownGamblingDomain)
+    }
+
     @Test fun normalizesInternationalizedDomain() {
         val result = DomainAnalyzer().analyze("https://пример.рф")
         assertEquals("xn--e1afmkfd.xn--p1ai", result?.host)
