@@ -26,20 +26,35 @@ TIMEOUT_SECONDS = 30
 MAX_RESPONSE_BYTES = 40 * 1024 * 1024
 
 SOURCE_INFO = {
+    "hagezi_gambling": {
+        "category": "gambling",
+        "source_url": "https://github.com/hagezi/dns-blocklists",
+        "confidence": 60,
+        "evidence": ["included_in_hagezi_gambling_list"],
+    },
+    "blocklistproject_gambling": {
+        "category": "gambling",
+        "source_url": "https://github.com/blocklistproject/Lists",
+        "confidence": 60,
+        "evidence": ["included_in_blocklistproject_gambling_list"],
+    },
     "openphish": {
         "category": "phishing",
         "source_url": "https://www.openphish.eu/api-docs",
         "confidence": 70,
+        "evidence": ["listed_by_source", "source_status_verified"],
     },
     "urlhaus": {
         "category": "malware",
         "source_url": "https://urlhaus.abuse.ch/api/",
         "confidence": 75,
+        "evidence": ["listed_by_urlhaus_malware_feed"],
     },
     "phishtank": {
         "category": "phishing",
         "source_url": "https://phishtank.org/developer_info.php",
         "confidence": 75,
+        "evidence": ["listed_by_phishtank", "source_status_verified", "reported_online"],
     },
 }
 
@@ -113,6 +128,28 @@ def parse_openphish(payload: bytes) -> list[str]:
     ]
 
 
+def parse_domain_list(payload: bytes) -> list[str]:
+    """Parse plain-domain, hosts-file, and common DNS blocklist lines."""
+    domains = []
+    for raw_line in payload.decode("utf-8-sig", errors="replace").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith(("#", "!", "[")):
+            continue
+        if line.startswith("||") and line.endswith("^"):
+            line = line[2:-1]
+        elif line.startswith(("0.0.0.0 ", "127.0.0.1 ", ":: ", "::1 ")):
+            parts = line.split()
+            if len(parts) < 2:
+                continue
+            line = parts[-1]
+        elif line.startswith("server=/") and line.endswith("/"):
+            line = line[len("server=/"):-1]
+        elif line.startswith("@@"):
+            continue
+        domains.append(line)
+    return domains
+
+
 def parse_urlhaus(payload: bytes) -> list[str]:
     text = payload.decode("utf-8-sig", errors="replace")
     rows = (line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#"))
@@ -168,7 +205,7 @@ def records_for(source: str, urls: list[str], now_ms: int) -> list[dict[str, Any
             "discovered_at_epoch_millis": now_ms,
             "status": "CANDIDATE",
             "confidence": info["confidence"],
-            "evidence": ["listed_by_source", "source_status_verified"],
+            "evidence": info.get("evidence", ["listed_by_source"]),
         })
     return output
 
@@ -179,6 +216,18 @@ def collect() -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     source_status: list[dict[str, str]] = []
 
     jobs = [
+        (
+            "hagezi_gambling",
+            "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/gambling.medium-onlydomains.txt",
+            None,
+            parse_domain_list,
+        ),
+        (
+            "blocklistproject_gambling",
+            "https://blocklistproject.github.io/Lists/alt-version/gambling-nl.txt",
+            None,
+            parse_domain_list,
+        ),
         ("openphish", "https://openphish.eu/api/phish?status=verified&limit=1000", None, parse_openphish),
     ]
     urlhaus_key = os.environ.get("URLHAUS_AUTH_KEY", "").strip()
