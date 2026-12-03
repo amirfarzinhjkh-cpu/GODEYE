@@ -1,6 +1,8 @@
 package ai.amoryg.guardian
 
 import android.app.Activity
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.VpnService
 import android.os.Build
@@ -88,11 +90,12 @@ class MainActivity : Activity() {
 
         val protectButton = actionButton("فعال‌سازی محافظت DNS", accent, white)
         protectButton.setOnClickListener {
-            val permissionIntent = VpnService.prepare(this)
-            if (permissionIntent != null) {
-                startActivityForResult(permissionIntent, VPN_REQUEST_CODE)
+            if (Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_REQUEST_CODE)
             } else {
-                startGuardianVpn()
+                requestVpnAuthorization()
             }
         }
         content.addView(protectButton, marginParams(height = dp(52), bottom = 8))
@@ -220,6 +223,29 @@ class MainActivity : Activity() {
         setContentView(scroll)
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == NOTIFICATION_REQUEST_CODE) {
+            if (grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
+                Toast.makeText(this, "بدون مجوز اعلان، هشدارهای فوری ممکن است نمایش داده نشوند.", Toast.LENGTH_LONG).show()
+            }
+            requestVpnAuthorization()
+        }
+    }
+
+    private fun requestVpnAuthorization() {
+        val permissionIntent = VpnService.prepare(this)
+        if (permissionIntent != null) {
+            startActivityForResult(permissionIntent, VPN_REQUEST_CODE)
+        } else {
+            startGuardianVpn()
+        }
+    }
+
     @Deprecated("Deprecated in Android API 33")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -323,5 +349,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val VPN_REQUEST_CODE = 7313
+        private const val NOTIFICATION_REQUEST_CODE = 7314
     }
 }
