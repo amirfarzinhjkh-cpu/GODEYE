@@ -1,0 +1,296 @@
+package ai.amoryg.guardian
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.net.VpnService
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import androidx.core.app.NotificationCompat
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.SocketTimeoutException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
+
+/**
+ * Opt-in DNS-only VPN prototype.
+ *
+ * It routes only DNS traffic addressed to the private DNS endpoint into the TUN.
+ * All other IP traffic remains outside this VPN. It blocks only domains explicitly
+ * stored in guardian_settings/blocked_domains; it does not classify candidate feeds.
+ *
+ * Android permits one active VPN per user/profile, so this cannot run alongside
+ * v2rayNG as a separate VPN.
+ */
+class GuardianVpnService : VpnService() {
+    private var tunnel: ParcelFileDescriptor? = null
+    private val running = AtomicBoolean(false)
+    private var worker: Thread? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        createNotificationChannel()
+        startForeground(NOTIFICATION_ID, buildNotification())
+        if (!running.get()) establishTunnel()
+        return START_STICKY
+    }
+
+    private fun establishTunnel() {
+        val descriptor = try {
+            Builder()
+                .setSession("AMORYG GUARDIAN DNS")
+                .setMtu(1500)
+                .addAddress(DNS_GATEWAY, 32)
+                .addDnsServer(DNS_GATEWAY)
+                .addRoute(DNS_GATEWAY, 32)
+                .establish()
+        } catch (_: Exception) {
+            null
+        }
+
+        if (descriptor == null) {
+            stopSelf()
+            return
+        }
+
+        tunnel = descriptor
+        running.set(true)
+        worker = thread(name = "guardian-dns-tunnel", isDaemon = true) {
+            processPackets(descriptor)
+        }
+    }
+
+    private fun processPackets(descriptor: ParcelFileDescriptor) {
+        val input = FileInputStream(descriptor.fileDescriptor)
+        val output = FileOutputStream(descriptor.fileDescriptor)
+        val upstream = try {
+            DatagramSocket().also {
+                if (!protect(it)) throw IllegalStateException("Unable to protect DNS upstream socket")
+                it.soTimeout = 1800
+            }
+        } catch (_: Exception) {
+            running.set(false)
+            stopSelf()
+            return
+        }
+
+        val buffer = ByteArray(32767)
+        try {
+            while (running.get()) {
+                val length = input.read(buffer)
+                if (length <= 0) continue
+                val packet = buffer.copyOf(length)
+                val parsed = parseDnsPacket(packet) ?: continue
+                val response = if (isBlocked(parsed.host)) {
+                    makeDnsError(parsed.dnsPayload, 3)
+                } else {
+                    forwardDns(upstream, parsed.dnsPayload)
+                } ?: continue
+
+                val replyPacket = buildIpv4UdpPacket(
+                    source = DNS_GATEWAY_IP,
+                    destination = parsed.clientIp,
+                    sourcePort = 53,
+                    destinationPort = parsed.clientPort,
+                    payload = response
+                )
+                output.write(replyPacket)
+            }
+        } catch (_: Exception) {
+            // The system may close the TUN while the user revokes VPN permission.
+        } finally {
+            running.set(false)
+            upstream.close()
+            try { input.close() } catch (_: Exception) {}
+            try { output.close() } catch (_: Exception) {}
+            try { descriptor.close() } catch (_: Exception) {}
+            stopSelf()
+        }
+    }
+
+    private data class DnsQuery(
+        val host: String,
+        val dnsPayload: ByteArray,
+        val clientIp: ByteArray,
+        val clientPort: Int
+    )
+
+    private fun parseDnsPacket(packet: ByteArray): DnsQuery? {
+        if (packet.size < 28 || (packet[0].toInt() ushr 4 and 0x0f) != 4) return null
+        val ipHeaderLength = (packet[0].toInt() and 0x0f) * 4
+        if (ipHeaderLength < 20 || packet.size < ipHeaderLength + 8) return null
+        if (packet[9].toInt() and 0xff != 17) return null // UDP only
+        val udpOffset = ipHeaderLength
+        val destinationPort = readU16(packet, udpOffset + 2)
+        if (destinationPort != 53) return null
+        val udpLength = readU16(packet, udpOffset + 4)
+        if (udpLength < 8 || udpOffset + udpLength > packet.size) return null
+        val dnsOffset = udpOffset + 8
+        val dns = packet.copyOfRange(dnsOffset, udpOffset + udpLength)
+        if (dns.size < 17 || (dns[2].toInt() and 0x80) != 0) return null
+
+        val host = readDnsQuestionHost(dns) ?: return null
+        return DnsQuery(
+            host = host,
+            dnsPayload = dns,
+            clientIp = packet.copyOfRange(12, 16),
+            clientPort = readU16(packet, udpOffset)
+        )
+    }
+
+    private fun readDnsQuestionHost(dns: ByteArray): String? {
+        var offset = 12
+        val labels = mutableListOf<String>()
+        while (offset < dns.size) {
+            val size = dns[offset++].toInt() and 0xff
+            if (size == 0) break
+            if (size > 63 || offset + size > dns.size) return null
+            val label = dns.copyOfRange(offset, offset + size).toString(Charsets.US_ASCII)
+            if (label.any { it !in ' '..'~' }) return null
+            labels.add(label)
+            offset += size
+            if (labels.size > 127) return null
+        }
+        if (labels.isEmpty() || offset + 4 > dns.size) return null
+        return labels.joinToString(".").lowercase()
+    }
+
+    private fun isBlocked(host: String): Boolean {
+        val domains = getSharedPreferences("guardian_settings", MODE_PRIVATE)
+            .getStringSet("blocked_domains", emptySet()) ?: emptySet()
+        return domains.any { entry ->
+            val domain = entry.trim().trim('.').lowercase()
+            domain.isNotEmpty() && (host == domain || host.endsWith(".$domain"))
+        }
+    }
+
+    private fun makeDnsError(query: ByteArray, rcode: Int): ByteArray {
+        val response = query.copyOf()
+        val flags = readU16(response, 2)
+        writeU16(response, 2, (flags and 0x0100) or 0x8000 or 0x0080 or (rcode and 0x0f))
+        writeU16(response, 6, 0)
+        writeU16(response, 8, 0)
+        writeU16(response, 10, 0)
+        return response
+    }
+
+    private fun forwardDns(socket: DatagramSocket, query: ByteArray): ByteArray? {
+        return try {
+            val server = InetAddress.getByName("1.1.1.1")
+            socket.send(DatagramPacket(query, query.size, server, 53))
+            val responseBuffer = ByteArray(4096)
+            val responsePacket = DatagramPacket(responseBuffer, responseBuffer.size)
+            socket.receive(responsePacket)
+            responseBuffer.copyOf(responsePacket.length)
+        } catch (_: SocketTimeoutException) {
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun buildIpv4UdpPacket(
+        source: ByteArray,
+        destination: ByteArray,
+        sourcePort: Int,
+        destinationPort: Int,
+        payload: ByteArray
+    ): ByteArray {
+        val udpLength = 8 + payload.size
+        val packet = ByteArray(20 + udpLength)
+        packet[0] = 0x45
+        packet[1] = 0
+        writeU16(packet, 2, packet.size)
+        writeU16(packet, 4, 0)
+        writeU16(packet, 6, 0x4000)
+        packet[8] = 64
+        packet[9] = 17
+        source.copyInto(packet, 12)
+        destination.copyInto(packet, 16)
+        writeU16(packet, 10, checksum(packet, 0, 20))
+        writeU16(packet, 20, sourcePort)
+        writeU16(packet, 22, destinationPort)
+        writeU16(packet, 24, udpLength)
+        writeU16(packet, 26, 0) // IPv4 permits a zero UDP checksum.
+        payload.copyInto(packet, 28)
+        return packet
+    }
+
+    private fun checksum(data: ByteArray, offset: Int, length: Int): Int {
+        var sum = 0L
+        var index = offset
+        while (index < offset + length) {
+            val high = data[index].toInt() and 0xff
+            val low = if (index + 1 < offset + length) data[index + 1].toInt() and 0xff else 0
+            sum += (high shl 8) or low
+            index += 2
+        }
+        while ((sum ushr 16) != 0L) sum = (sum and 0xffff) + (sum ushr 16)
+        return sum.inv().toInt() and 0xffff
+    }
+
+    private fun readU16(data: ByteArray, offset: Int): Int =
+        ((data[offset].toInt() and 0xff) shl 8) or (data[offset + 1].toInt() and 0xff)
+
+    private fun writeU16(data: ByteArray, offset: Int, value: Int) {
+        data[offset] = (value ushr 8).toByte()
+        data[offset + 1] = value.toByte()
+    }
+
+    private fun buildNotification(): Notification {
+        val openApp = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setContentTitle("AMORYG GUARDIAN فعال است")
+            .setContentText("فقط DNS دامنه‌های مسدودشده بررسی می‌شود.")
+            .setContentIntent(openApp)
+            .setOngoing(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .build()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "محافظت سراسری", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+    }
+
+    override fun onRevoke() {
+        stopTunnel()
+        super.onRevoke()
+    }
+
+    override fun onDestroy() {
+        stopTunnel()
+        super.onDestroy()
+    }
+
+    private fun stopTunnel() {
+        running.set(false)
+        try { tunnel?.close() } catch (_: Exception) {}
+        tunnel = null
+        worker?.interrupt()
+        worker = null
+    }
+
+    companion object {
+        const val ACTION_STOP = "ai.amoryg.guardian.STOP_VPN"
+        private const val CHANNEL_ID = "guardian_protection"
+        private const val NOTIFICATION_ID = 7312
+        private const val DNS_GATEWAY = "10.111.0.1"
+        private val DNS_GATEWAY_IP = byteArrayOf(10, 111, 0, 1)
+    }
+}
