@@ -21,7 +21,9 @@ class DomainRecordTest {
         val sources = listOf(
             "https://urlhaus.abuse.ch/api/",
             "https://www.openphish.eu/api-docs",
-            "https://phishtank.org/developer_info.php"
+            "https://phishtank.org/developer_info.php",
+            "https://github.com/hagezi/dns-blocklists",
+            "https://github.com/blocklistproject/Lists"
         )
         sources.forEach { source ->
             val record = DomainRecord("example.com", source, 1L)
