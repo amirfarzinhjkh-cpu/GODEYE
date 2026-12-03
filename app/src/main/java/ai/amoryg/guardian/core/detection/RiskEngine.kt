@@ -5,13 +5,10 @@ package ai.amoryg.guardian.core.detection
  * This is a decision-support layer, not a complete site classifier.
  */
 class RiskEngine(
-    private val quarantineThreshold: Int = 40,
-    private val blockThreshold: Int = 70
+    private val quarantineThreshold: Int = 40
 ) {
     init {
         require(quarantineThreshold in 0..100)
-        require(blockThreshold in 1..100)
-        require(quarantineThreshold < blockThreshold)
     }
 
     fun evaluate(signals: RiskSignals): RiskVerdict {
