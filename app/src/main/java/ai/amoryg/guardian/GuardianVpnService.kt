@@ -50,7 +50,7 @@ class GuardianVpnService : VpnService() {
             Builder()
                 .setSession("AMORYG GUARDIAN DNS")
                 .setMtu(1500)
-                .addAddress(DNS_GATEWAY, 32)
+                .addAddress(TUN_ADDRESS, 32)
                 .addDnsServer(DNS_GATEWAY)
                 .addRoute(DNS_GATEWAY, 32)
                 .establish()
@@ -76,7 +76,7 @@ class GuardianVpnService : VpnService() {
         val upstream = try {
             DatagramSocket().also {
                 if (!protect(it)) throw IllegalStateException("Unable to protect DNS upstream socket")
-                it.soTimeout = 1800
+                it.soTimeout = 1200
             }
         } catch (_: Exception) {
             running.set(false)
@@ -94,8 +94,8 @@ class GuardianVpnService : VpnService() {
                 val response = if (isBlocked(parsed.host)) {
                     makeDnsError(parsed.dnsPayload, 3)
                 } else {
-                    forwardDns(upstream, parsed.dnsPayload)
-                } ?: continue
+                    forwardDns(upstream, parsed.dnsPayload) ?: makeDnsError(parsed.dnsPayload, 2)
+                }
 
                 val replyPacket = buildIpv4UdpPacket(
                     source = DNS_GATEWAY_IP,
@@ -185,18 +185,21 @@ class GuardianVpnService : VpnService() {
     }
 
     private fun forwardDns(socket: DatagramSocket, query: ByteArray): ByteArray? {
-        return try {
-            val server = InetAddress.getByName("1.1.1.1")
-            socket.send(DatagramPacket(query, query.size, server, 53))
-            val responseBuffer = ByteArray(4096)
-            val responsePacket = DatagramPacket(responseBuffer, responseBuffer.size)
-            socket.receive(responsePacket)
-            responseBuffer.copyOf(responsePacket.length)
-        } catch (_: SocketTimeoutException) {
-            null
-        } catch (_: Exception) {
-            null
+        val responseBuffer = ByteArray(4096)
+        for (serverAddress in listOf("1.1.1.1", "8.8.8.8")) {
+            try {
+                val server = InetAddress.getByName(serverAddress)
+                socket.send(DatagramPacket(query, query.size, server, 53))
+                val responsePacket = DatagramPacket(responseBuffer, responseBuffer.size)
+                socket.receive(responsePacket)
+                return responseBuffer.copyOf(responsePacket.length)
+            } catch (_: SocketTimeoutException) {
+                // Try the secondary resolver before returning SERVFAIL.
+            } catch (_: Exception) {
+                // A resolver may be unreachable on the current network.
+            }
         }
+        return null
     }
 
     private fun buildIpv4UdpPacket(
@@ -293,6 +296,7 @@ class GuardianVpnService : VpnService() {
         const val ACTION_STOP = "ai.amoryg.guardian.STOP_VPN"
         private const val CHANNEL_ID = "guardian_protection"
         private const val NOTIFICATION_ID = 7312
+        private const val TUN_ADDRESS = "10.111.0.2"
         private const val DNS_GATEWAY = "10.111.0.1"
         private val DNS_GATEWAY_IP = byteArrayOf(10, 111, 0, 1)
     }
