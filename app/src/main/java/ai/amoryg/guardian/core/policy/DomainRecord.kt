@@ -46,8 +46,11 @@ data class DomainRecord(
             return try {
                 val uri = URI(value)
                 val host = uri.host?.lowercase(Locale.ROOT) ?: return false
-                uri.scheme.equals("https", ignoreCase = true) &&
-                    (host == "bakht.org" || host.endsWith(".bakht.org"))
+                val approvedHosts = setOf(
+                    "bakht.org", "urlhaus.abuse.ch", "openphish.eu",
+                    "www.openphish.eu", "phishtank.org"
+                )
+                uri.scheme.equals("https", ignoreCase = true) && host in approvedHosts
             } catch (_: Exception) {
                 false
             }
