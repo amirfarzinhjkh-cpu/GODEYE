@@ -50,7 +50,14 @@ data class DomainRecord(
                     "bakht.org", "urlhaus.abuse.ch", "openphish.eu",
                     "www.openphish.eu", "phishtank.org"
                 )
-                uri.scheme.equals("https", ignoreCase = true) && host in approvedHosts
+                val approvedGitHubPath = host == "github.com" && (
+                    uri.path == "/hagezi/dns-blocklists" ||
+                        uri.path.startsWith("/hagezi/dns-blocklists/") ||
+                        uri.path == "/blocklistproject/Lists" ||
+                        uri.path.startsWith("/blocklistproject/Lists/")
+                    )
+                uri.scheme.equals("https", ignoreCase = true) &&
+                    (host in approvedHosts || approvedGitHubPath)
             } catch (_: Exception) {
                 false
             }
