@@ -109,7 +109,14 @@ class SafeBrowserActivity : Activity() {
         } else {
             "https://$raw"
         }
-        webView.loadUrl(candidate)
+        navigateSafely(candidate)
+    }
+
+    /** App-initiated loadUrl calls do not pass through shouldOverrideUrlLoading. */
+    private fun navigateSafely(url: String) {
+        if (!inspectNavigation(webView, url)) {
+            webView.loadUrl(url)
+        }
     }
 
     private fun inspectNavigation(view: WebView, rawUrl: String): Boolean {
@@ -158,7 +165,7 @@ class SafeBrowserActivity : Activity() {
                     .setNegativeButton("باز نکن") { dialog, _ -> dialog.dismiss() }
                     .setPositiveButton("با مسئولیت خودم ادامه بده") { _, _ ->
                         approvedHosts.add(analysis.host)
-                        view.loadUrl(rawUrl)
+                        navigateSafely(rawUrl)
                     }
                     .show()
                 return true
