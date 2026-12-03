@@ -11,6 +11,7 @@ import java.util.Locale
 data class DomainAnalysis(
     val host: String,
     val isKnownGamblingDomain: Boolean,
+    val isCandidateGamblingDomain: Boolean,
     val gamblingKeywordMatches: Int,
     val bettingOrCasinoIndicators: Boolean,
     val suspectedMirrorDomain: Boolean
@@ -18,7 +19,8 @@ data class DomainAnalysis(
 
 class DomainAnalyzer(
     knownGamblingDomains: Set<String> = emptySet(),
-    private val trustedBrandHosts: Set<String> = emptySet()
+    private val trustedBrandHosts: Set<String> = emptySet(),
+    private val candidateDomainLookup: ((String) -> Boolean)? = null
 ) {
     private val knownDomains = knownGamblingDomains.mapNotNull(::normalizeDomain).toSet()
     private val trustedHosts = trustedBrandHosts.mapNotNull(::normalizeDomain).toSet()
@@ -41,6 +43,7 @@ class DomainAnalyzer(
         return DomainAnalysis(
             host = host,
             isKnownGamblingDomain = known,
+            isCandidateGamblingDomain = candidateDomainLookup?.invoke(host) == true,
             gamblingKeywordMatches = matches.coerceAtMost(3),
             bettingOrCasinoIndicators = labels.any { label -> bettingTerms.any(label::contains) },
             suspectedMirrorDomain = mirror
