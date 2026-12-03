@@ -25,7 +25,7 @@ class DomainAnalyzer(
 
     private val gamblingTerms = listOf(
         "gambling", "casino", "poker", "betting", "wager", "roulette",
-        "blackjack", "slots", " букмекер", "شرط", "قمار", "کازینو", "پوکر"
+        "blackjack", "slots", "شرط", "قمار", "کازینو", "پوکر"
     )
     private val bettingTerms = setOf("bet", "bets", "betting", "casino", "poker", "wager", "شرط", "قمار", "کازینو", "پوکر")
 
@@ -52,8 +52,12 @@ class DomainAnalyzer(
         if (value.isEmpty() || value.any { it.isWhitespace() }) return null
         val candidate = if ("://" in value) value else "https://$value"
         return try {
-            val parsed = URI(candidate)
-            val host = parsed.host ?: return null
+            val authority = URI(candidate).rawAuthority ?: return null
+            val withoutUserInfo = authority.substringAfterLast('@')
+            if (withoutUserInfo.startsWith("[")) return null
+            val host = if (withoutUserInfo.count { it == ':' } == 1) {
+                withoutUserInfo.substringBeforeLast(':')
+            } else withoutUserInfo
             normalizeDomain(host)
         } catch (_: Exception) {
             null
