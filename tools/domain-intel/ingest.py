@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import bz2
 import csv
-import io
+import gzip
 import ipaddress
 import json
 import os
@@ -269,22 +269,38 @@ def collect() -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--output", default="data/domain-intel/candidates.json")
+    parser.add_argument("--output", default="data/domain-intel/candidates.json.gz")
     args = parser.parse_args()
     records, source_status = collect()
+    generated_at = int(time.time() * 1000)
     document = {
         "schema_version": 1,
-        "generated_at_epoch_millis": int(time.time() * 1000),
+        "generated_at_epoch_millis": generated_at,
         "policy": "All imported domains are CANDIDATE. No source automatically authorizes blocking.",
         "sources": source_status,
         "records": records,
     }
     os.makedirs(os.path.dirname(args.output) or ".", exist_ok=True)
     temporary = args.output + ".tmp"
-    with open(temporary, "w", encoding="utf-8") as handle:
-        json.dump(document, handle, ensure_ascii=False, indent=2, sort_keys=True)
-        handle.write("\n")
+    with open(temporary, "wb") as raw_handle:
+        with gzip.GzipFile(fileobj=raw_handle, mode="wb", compresslevel=9, mtime=0) as compressed:
+            compressed.write(json.dumps(document, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8"))
     os.replace(temporary, args.output)
+    summary_path = os.path.join(os.path.dirname(args.output) or ".", "summary.json")
+    summary = {
+        "schema_version": 1,
+        "generated_at_epoch_millis": generated_at,
+        "total_candidates": len(records),
+        "by_category": {},
+        "sources": source_status,
+        "policy": "All imported domains remain CANDIDATE; no automatic blocking.",
+    }
+    for record in records:
+        category = record["category"]
+        summary["by_category"][category] = summary["by_category"].get(category, 0) + 1
+    with open(summary_path, "w", encoding="utf-8") as handle:
+        json.dump(summary, handle, ensure_ascii=False, indent=2, sort_keys=True)
+        handle.write("\n")
     print(f"Wrote {len(records)} candidate records to {args.output}")
     for source in source_status:
         print(f"{source['source']}: {source['status']} {source.get('candidate_count', source.get('detail', ''))}")
