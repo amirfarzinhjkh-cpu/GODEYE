@@ -75,10 +75,10 @@ class MainActivity : Activity() {
             setPadding(dp(10), dp(5), dp(10), dp(5))
         })
         statusCard.addView(statusTop)
-        statusCard.addView(label("محافظت سراسری خاموش است", 19, white, true).apply {
+        statusCard.addView(label("محافظت DNS آزمایشی", 19, white, true).apply {
             setPadding(0, dp(15), 0, dp(5))
         })
-        statusCard.addView(label("در حال حاضر بررسی و مسدودسازی فقط داخل مرورگر امن انجام می‌شود.", 12, muted).apply {
+        statusCard.addView(label("با فعال‌سازی، فقط درخواست‌های DNS روی IPv4 برای دامنه‌های صریحاً مسدودشده بررسی می‌شوند.", 12, muted).apply {
             setLineSpacing(dp(3).toFloat(), 1f)
         })
         content.addView(statusCard, marginParams(bottom = 12))
@@ -155,9 +155,9 @@ class MainActivity : Activity() {
         val scopeCard = card(LinearLayout.VERTICAL).apply {
             setPadding(dp(16), dp(15), dp(16), dp(15))
         }
-        scopeCard.addView(label("مرحله بعد: محافظت کل گوشی", 15, white, true))
+        scopeCard.addView(label("محدودیت نسخه فعلی", 15, white, true))
         scopeCard.addView(label(
-            "برای مسدودسازی سایت‌های قمار در همه برنامه‌ها و مرورگرها، باید لایه محافظت سراسری اضافه و روی گوشی واقعی آزمایش شود. این قابلیت هنوز فعال نشده است.",
+            "این نسخه محتوای HTTPS را نمی‌خواند و همه روش‌های DNS را پوشش نمی‌دهد. برای کار هم‌زمان با v2rayNG باید روش یکپارچه‌سازی جداگانه طراحی شود.",
             12, muted
         ).apply {
             setPadding(0, dp(7), 0, 0)
