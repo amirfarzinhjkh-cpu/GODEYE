@@ -42,12 +42,15 @@ data class DomainRecord(
             }
         }
 
-        private fun isAllowedSource(value: String): Boolean = try {
-            val uri = URI(value)
-            val host = uri.host?.lowercase(Locale.ROOT) ?: return false
-            uri.scheme == "https" && (host == "bakht.org" || host.endsWith(".bakht.org"))
-        } catch (_: Exception) {
-            false
+        private fun isAllowedSource(value: String): Boolean {
+            return try {
+                val uri = URI(value)
+                val host = uri.host?.lowercase(Locale.ROOT) ?: return false
+                uri.scheme.equals("https", ignoreCase = true) &&
+                    (host == "bakht.org" || host.endsWith(".bakht.org"))
+            } catch (_: Exception) {
+                false
+            }
         }
     }
 }
