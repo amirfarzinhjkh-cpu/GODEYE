@@ -16,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import ai.amoryg.guardian.core.detection.DomainAnalyzer
+import ai.amoryg.guardian.core.detection.DomainIntelStore
 import ai.amoryg.guardian.core.detection.RiskAction
 import ai.amoryg.guardian.core.detection.RiskEngine
 import ai.amoryg.guardian.core.detection.RiskSignals
@@ -70,7 +71,11 @@ class SafeBrowserActivity : Activity() {
 
         val blockedHosts = getSharedPreferences("guardian_settings", MODE_PRIVATE)
             .getStringSet("blocked_domains", emptySet())?.toSet() ?: emptySet()
-        analyzer = DomainAnalyzer(knownGamblingDomains = blockedHosts)
+        val intelStore = DomainIntelStore(this)
+        analyzer = DomainAnalyzer(
+            knownGamblingDomains = blockedHosts,
+            candidateDomainLookup = intelStore::isGamblingCandidate
+        )
 
         webView = WebView(this)
         webView.settings.apply {
@@ -140,6 +145,7 @@ class SafeBrowserActivity : Activity() {
         val verdict = riskEngine.evaluate(
             RiskSignals(
                 confirmedGamblingDomain = analysis.isKnownGamblingDomain,
+                candidateGamblingDomain = analysis.isCandidateGamblingDomain,
                 gamblingKeywordMatches = analysis.gamblingKeywordMatches,
                 bettingOrCasinoIndicators = analysis.bettingOrCasinoIndicators,
                 suspectedMirrorDomain = analysis.suspectedMirrorDomain,
