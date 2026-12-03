@@ -17,11 +17,13 @@ Early development. The current build pipeline and hostname-analysis engine are b
 ## Domain intelligence
 The intelligence pipeline combines independent feeds while preserving category and provenance:
 - **Bakht**: specialist discovery source for Persian gambling directories; candidate-only until independently reviewed.
+- **HaGeZi Gambling Medium**: dedicated gambling-domain blocklist; imported as candidates, not active blocks.
+- **Block List Project – Gambling**: maintained gambling category with upstream monitoring and validation.
 - **OpenPhish**: verified phishing URL feed.
 - **PhishTank**: verified and online phishing database (optional application key).
 - **URLhaus**: malware URL feed (optional abuse.ch Auth-Key).
 
-The scheduled workflow runs daily and can also be started manually. It writes a normalized, deduplicated JSON snapshot to `data/domain-intel/candidates.json`. All imported records are **CANDIDATE**; phishing and malware indicators are labeled separately from gambling. No feed can automatically mark a domain BLOCKED.
+The scheduled workflow runs daily and on repository pushes. It writes a normalized, deduplicated JSON snapshot to `data/domain-intel/candidates.json`. All imported records are **CANDIDATE**; phishing and malware indicators are labeled separately from gambling. No feed can automatically mark a domain BLOCKED.
 
 Optional repository Actions secrets:
 - `URLHAUS_AUTH_KEY`: free community API key from abuse.ch.
