@@ -29,7 +29,7 @@ class DomainAnalyzerTest {
     }
 
     @Test fun recognizesCandidateFromLocalIntelligenceLookup() {
-        val result = DomainAnalyzer(candidateDomainLookup = { it == "candidate.example" })
+        val result = DomainAnalyzer(candidateDomainLookup = { it == "sub.candidate.example" })
             .analyze("https://sub.candidate.example/path")
         assertTrue(result!!.isCandidateGamblingDomain)
         assertFalse(result.isKnownGamblingDomain)
