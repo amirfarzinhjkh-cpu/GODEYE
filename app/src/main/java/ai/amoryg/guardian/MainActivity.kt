@@ -3,109 +3,225 @@ package ai.amoryg.guardian
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import ai.amoryg.guardian.core.policy.DomainRecord
 
 class MainActivity : Activity() {
     private val preferences by lazy { getSharedPreferences("guardian_settings", MODE_PRIVATE) }
+    private lateinit var countLabel: TextView
+    private lateinit var domainInput: EditText
+
+    private val bg = Color.rgb(9, 11, 16)
+    private val surface = Color.rgb(19, 23, 31)
+    private val surface2 = Color.rgb(26, 31, 41)
+    private val muted = Color.rgb(151, 160, 176)
+    private val white = Color.rgb(242, 245, 250)
+    private val accent = Color.rgb(225, 54, 72)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val root = LinearLayout(this).apply {
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(28, 40, 28, 40)
-            setBackgroundColor(Color.rgb(12, 14, 19))
+            setPadding(dp(20), dp(24), dp(20), dp(28))
+            setBackgroundColor(bg)
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
 
-        val title = TextView(this).apply {
-            text = "AMORYG GUARDIAN"
-            textSize = 26f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.RIGHT
         }
-        val subtitle = TextView(this).apply {
-            text = "محافظ هوشمند در برابر سایت‌های شرط‌بندی"
-            textSize = 15f
-            setTextColor(Color.LTGRAY)
-            gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 24)
+        header.addView(label("AMORYG", 13, accent, true))
+        header.addView(label("GUARDIAN AI", 27, white, true).apply {
+            letterSpacing = 0.08f
+            setPadding(0, dp(2), 0, 0)
+        })
+        header.addView(label("محافظ هوشمند در برابر قمار و شرط‌بندی", 13, muted).apply {
+            setPadding(0, dp(5), 0, dp(20))
+        })
+        content.addView(header)
+
+        val statusCard = card(LinearLayout.VERTICAL).apply {
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = rounded(surface2, 22, accent, dp(1))
         }
-        val status = TextView(this).apply {
-            text = "وضعیت: مرورگر امن آزمایشی\nمحافظت سراسری دستگاه هنوز فعال نیست."
+        val statusTop = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val statusDot = TextView(this).apply {
+            text = "●"
             textSize = 14f
-            setTextColor(Color.rgb(220, 220, 220))
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 20)
+            setTextColor(accent)
         }
-        val browser = Button(this).apply {
-            text = "باز کردن مرورگر امن"
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, SafeBrowserActivity::class.java))
-            }
+        statusTop.addView(statusDot, LinearLayout.LayoutParams(dp(24), ViewGroup.LayoutParams.WRAP_CONTENT))
+        statusTop.addView(label("وضعیت فعلی", 12, muted, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        statusTop.addView(label("نسخه آزمایشی", 11, accent, true).apply {
+            background = rounded(Color.rgb(59, 24, 34), 30)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+        })
+        statusCard.addView(statusTop)
+        statusCard.addView(label("محافظت سراسری خاموش است", 19, white, true).apply {
+            setPadding(0, dp(15), 0, dp(5))
+        })
+        statusCard.addView(label("در حال حاضر بررسی و مسدودسازی فقط داخل مرورگر امن انجام می‌شود.", 12, muted).apply {
+            setLineSpacing(dp(3).toFloat(), 1f)
+        })
+        content.addView(statusCard, marginParams(bottom = 16))
+
+        val browserButton = actionButton("باز کردن مرورگر امن", accent, white)
+        browserButton.setOnClickListener {
+            startActivity(Intent(this, SafeBrowserActivity::class.java))
         }
-        val domainInput = EditText(this).apply {
-            hint = "دامنه برای مسدودسازی دستی"
+        content.addView(browserButton, marginParams(height = dp(54), bottom = 18))
+
+        content.addView(sectionTitle("نمای کلی"))
+        val stats = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val countCard = statCard("۰", "دامنه مسدودشده")
+        val modeCard = statCard("WEB", "محدوده فعلی")
+        stats.addView(countCard, LinearLayout.LayoutParams(0, dp(86), 1f).apply { marginEnd = dp(7) })
+        stats.addView(modeCard, LinearLayout.LayoutParams(0, dp(86), 1f).apply { marginStart = dp(7) })
+        content.addView(stats, marginParams(bottom = 20))
+        countLabel = countCard.getChildAt(0) as TextView
+        updateCount()
+
+        content.addView(sectionTitle("فهرست مسدودسازی"))
+        val domainsCard = card(LinearLayout.VERTICAL).apply {
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+        }
+        domainsCard.addView(label("افزودن دامنه", 15, white, true))
+        domainsCard.addView(label("مثال: example.com", 11, muted).apply {
+            setPadding(0, dp(4), 0, dp(12))
+        })
+        domainInput = EditText(this).apply {
+            hint = "نام دامنه را وارد کن"
+            textSize = 14f
+            setTextColor(white)
+            setHintTextColor(muted)
             setSingleLine(true)
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.LTGRAY)
-            setPadding(12, 8, 12, 8)
+            textDirection = View.TEXT_DIRECTION_LTR
+            gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
+            setPadding(dp(13), 0, dp(13), 0)
+            background = rounded(bg, 12, Color.rgb(53, 61, 75), dp(1))
         }
-        val addDomain = Button(this).apply {
-            text = "افزودن به فهرست مسدود"
-            setOnClickListener {
-                val host = DomainRecord.normalizeHost(domainInput.text.toString())
-                if (host == null) {
-                    Toast.makeText(this@MainActivity, "دامنه معتبر وارد کن.", Toast.LENGTH_SHORT).show()
-                } else {
-                    val current = preferences.getStringSet("blocked_domains", emptySet())?.toMutableSet() ?: mutableSetOf()
-                    current.add(host)
-                    preferences.edit().putStringSet("blocked_domains", current).apply()
-                    domainInput.text.clear()
-                    updateCount(countLabel)
-                    Toast.makeText(this@MainActivity, "دامنه در مرورگر امن مسدود شد.", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-        countLabel = TextView(this).apply {
-            setTextColor(Color.LTGRAY)
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 8)
-        }
-        updateCount(countLabel)
+        domainsCard.addView(domainInput, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)))
+        val addButton = actionButton("افزودن به فهرست", surface2, white)
+        addButton.setOnClickListener { addDomain() }
+        domainsCard.addView(addButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
+            topMargin = dp(10)
+        })
+        content.addView(domainsCard, marginParams(bottom = 18))
 
-        val note = TextView(this).apply {
-            text = "مسدودسازی فعلاً فقط در مرورگر داخلی اعمال می‌شود. تشخیص خودکار هنوز آزمایشی است."
-            textSize = 12f
-            setTextColor(Color.GRAY)
-            gravity = Gravity.CENTER
-            setPadding(0, 20, 0, 0)
+        val scopeCard = card(LinearLayout.VERTICAL).apply {
+            setPadding(dp(16), dp(15), dp(16), dp(15))
         }
+        scopeCard.addView(label("مرحله بعد: محافظت کل گوشی", 15, white, true))
+        scopeCard.addView(label(
+            "برای مسدودسازی سایت‌های قمار در همه برنامه‌ها و مرورگرها، باید لایه محافظت سراسری اضافه و روی گوشی واقعی آزمایش شود. این قابلیت هنوز فعال نشده است.",
+            12, muted
+        ).apply {
+            setPadding(0, dp(7), 0, 0)
+            setLineSpacing(dp(3).toFloat(), 1f)
+        })
+        content.addView(scopeCard)
 
-        root.addView(title, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        root.addView(subtitle)
-        root.addView(status)
-        root.addView(browser, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        root.addView(domainInput, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        root.addView(addDomain, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        root.addView(countLabel)
-        root.addView(note)
-        setContentView(root)
+        content.addView(label("حریم خصوصی: تحلیل دامنه‌ها روی دستگاه انجام می‌شود.", 10, muted).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(22), 0, 0)
+        })
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(bg)
+            addView(content)
+        }
+        setContentView(scroll)
     }
 
-    private lateinit var countLabel: TextView
+    private fun addDomain() {
+        val host = DomainRecord.normalizeHost(domainInput.text.toString())
+        if (host == null) {
+            Toast.makeText(this, "یک دامنه معتبر وارد کن.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val current = preferences.getStringSet("blocked_domains", emptySet())?.toMutableSet() ?: mutableSetOf()
+        current.add(host)
+        preferences.edit().putStringSet("blocked_domains", current).apply()
+        domainInput.text.clear()
+        updateCount()
+        Toast.makeText(this, "دامنه به فهرست مرورگر امن اضافه شد.", Toast.LENGTH_SHORT).show()
+    }
 
-    private fun updateCount(label: TextView) {
+    private fun updateCount() {
         val count = preferences.getStringSet("blocked_domains", emptySet())?.size ?: 0
-        label.text = "دامنه‌های مسدودشده: $count"
+        countLabel.text = count.toString()
     }
+
+    private fun sectionTitle(value: String) = label(value, 15, white, true).apply {
+        setPadding(0, 0, 0, dp(10))
+    }
+
+    private fun statCard(value: String, caption: String): LinearLayout {
+        return card(LinearLayout.VERTICAL).apply {
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            addView(label(value, 22, white, true))
+            addView(label(caption, 11, muted).apply { setPadding(0, dp(3), 0, 0) })
+        }
+    }
+
+    private fun card(orientation: Int): LinearLayout = LinearLayout(this).apply {
+        this.orientation = orientation
+        background = rounded(surface, 18)
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+    }
+
+    private fun label(value: String, size: Int, color: Int, bold: Boolean = false) =
+        TextView(this).apply {
+            text = value
+            textSize = size.toFloat()
+            setTextColor(color)
+            gravity = Gravity.RIGHT
+            textDirection = View.TEXT_DIRECTION_RTL
+            if (bold) typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        }
+
+    private fun actionButton(value: String, color: Int, textColor: Int) =
+        Button(this).apply {
+            text = value
+            textSize = 14f
+            isAllCaps = false
+            setTextColor(textColor)
+            background = rounded(color, 14)
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            stateListAnimator = null
+        }
+
+    private fun rounded(color: Int, radius: Int, stroke: Int? = null, strokeWidth: Int = 0) =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+            if (stroke != null) setStroke(strokeWidth, stroke)
+        }
+
+    private fun marginParams(bottom: Int = 0, height: Int = ViewGroup.LayoutParams.WRAP_CONTENT) =
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height).apply {
+            bottomMargin = bottom
+        }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }
