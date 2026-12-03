@@ -28,6 +28,13 @@ class DomainAnalyzerTest {
         assertTrue(result!!.isKnownGamblingDomain)
     }
 
+    @Test fun recognizesCandidateFromLocalIntelligenceLookup() {
+        val result = DomainAnalyzer(candidateDomainLookup = { it == "candidate.example" })
+            .analyze("https://sub.candidate.example/path")
+        assertTrue(result!!.isCandidateGamblingDomain)
+        assertFalse(result.isKnownGamblingDomain)
+    }
+
     @Test fun normalizesInternationalizedDomain() {
         val result = DomainAnalyzer().analyze("https://пример.рф")
         assertEquals("xn--e1afmkfd.xn--p1ai", result?.host)
