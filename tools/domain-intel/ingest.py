@@ -105,7 +105,12 @@ def parse_openphish(payload: bytes) -> list[str]:
     data = json.loads(payload.decode("utf-8"))
     if not isinstance(data, list):
         raise ValueError("OpenPhish response was not a JSON list")
-    return [item["url"] for item in data if isinstance(item, dict) and isinstance(item.get("url"), str)]
+    return [
+        item["url"] for item in data
+        if isinstance(item, dict)
+        and isinstance(item.get("url"), str)
+        and normalize_host(item["url"]) is not None
+    ]
 
 
 def parse_urlhaus(payload: bytes) -> list[str]:
