@@ -17,6 +17,7 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.SocketTimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 
 /**
@@ -32,6 +33,8 @@ import kotlin.concurrent.thread
 class GuardianVpnService : VpnService() {
     private var tunnel: ParcelFileDescriptor? = null
     private val running = AtomicBoolean(false)
+    private val intelStore by lazy { DomainIntelStore(this) }
+    private val warnedCandidates = ConcurrentHashMap.newKeySet<String>()
     private var worker: Thread? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -91,6 +94,9 @@ class GuardianVpnService : VpnService() {
                 if (length <= 0) continue
                 val packet = buffer.copyOf(length)
                 val parsed = parseDnsPacket(packet) ?: continue
+                if (intelStore.isGamblingCandidate(parsed.host) && warnedCandidates.add(parsed.host)) {
+                    showCandidateWarning(parsed.host)
+                }
                 val response = if (isBlocked(parsed.host)) {
                     makeDnsError(parsed.dnsPayload, 3)
                 } else {
@@ -250,6 +256,23 @@ class GuardianVpnService : VpnService() {
         data[offset + 1] = value.toByte()
     }
 
+    private fun showCandidateWarning(host: String) {
+        val warning = NotificationCompat.Builder(this, WARNING_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_dialog_alert)
+            .setContentTitle("لطفاً قمار نکن")
+            .setContentText("این دامنه در بانک قمار کاندید است: $host")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(
+                "لطفاً قمار نکن. دامنه $host در فهرست کاندیدهای قمار دیده شده؛ این هشدار قطعی نیست."
+            ))
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(
+            WARNING_NOTIFICATION_BASE + (host.hashCode() and 0x0fffffff),
+            warning
+        )
+    }
+
     private fun buildNotification(): Notification {
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
@@ -270,6 +293,9 @@ class GuardianVpnService : VpnService() {
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "محافظت سراسری", NotificationManager.IMPORTANCE_LOW)
+            )
+            manager.createNotificationChannel(
+                NotificationChannel(WARNING_CHANNEL_ID, "هشدارهای قمار", NotificationManager.IMPORTANCE_HIGH)
             )
         }
     }
@@ -295,6 +321,8 @@ class GuardianVpnService : VpnService() {
     companion object {
         const val ACTION_STOP = "ai.amoryg.guardian.STOP_VPN"
         private const val CHANNEL_ID = "guardian_protection"
+        private const val WARNING_CHANNEL_ID = "guardian_gambling_warnings"
+        private const val WARNING_NOTIFICATION_BASE = 9000
         private const val NOTIFICATION_ID = 7312
         private const val TUN_ADDRESS = "10.111.0.2"
         private const val DNS_GATEWAY = "10.111.0.1"
