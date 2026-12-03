@@ -17,6 +17,19 @@ class DomainRecordTest {
         assertTrue(DomainPolicy().shouldBlock(record))
     }
 
+    @Test fun acceptsApprovedThreatIntelligenceSources() {
+        val sources = listOf(
+            "https://urlhaus.abuse.ch/api/",
+            "https://www.openphish.eu/api-docs",
+            "https://phishtank.org/developer_info.php"
+        )
+        sources.forEach { source ->
+            val record = DomainRecord("example.com", source, 1L)
+            assertEquals(DomainStatus.CANDIDATE, record.status)
+            assertFalse(DomainPolicy().shouldBlock(record))
+        }
+    }
+
     @Test fun rejectsUntrustedSource() {
         try {
             DomainRecord("example.com", "https://evil.example/post", 1L)
