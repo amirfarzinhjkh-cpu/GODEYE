@@ -8,6 +8,7 @@ enum class RiskAction {
 
 data class RiskSignals(
     val confirmedGamblingDomain: Boolean = false,
+    val candidateGamblingDomain: Boolean = false,
     val gamblingKeywordMatches: Int = 0,
     val gamblingPaymentFlow: Boolean = false,
     val bettingOrCasinoIndicators: Boolean = false,
