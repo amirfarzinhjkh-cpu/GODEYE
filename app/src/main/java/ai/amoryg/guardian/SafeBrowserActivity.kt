@@ -25,7 +25,7 @@ import java.util.Locale
 class SafeBrowserActivity : Activity() {
     private lateinit var addressBar: EditText
     private lateinit var webView: WebView
-    private val analyzer = DomainAnalyzer()
+    private lateinit var analyzer: DomainAnalyzer
     private val riskEngine = RiskEngine()
     private val approvedHosts = mutableSetOf<String>()
 
@@ -68,7 +68,7 @@ class SafeBrowserActivity : Activity() {
             setPadding(12, 4, 12, 8)
         }
 
-        webView = WebView(this)
+        val blockedHosts = getSharedPreferences("guardian_settings", MODE_PRIVATE)\n            .getStringSet("blocked_domains", emptySet())?.toSet() ?: emptySet()\n        analyzer = DomainAnalyzer(knownGamblingDomains = blockedHosts)\n\n        webView = WebView(this)
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
