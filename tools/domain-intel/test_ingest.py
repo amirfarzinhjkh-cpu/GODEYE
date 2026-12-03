@@ -27,11 +27,11 @@ class IngestionTests(unittest.TestCase):
         )
 
     def test_domain_list_normalizes_and_deduplicates(self):
-        payload = b"*.Casino.Example\\n.example.org\\ncasino.example\\ninvalid host\\n"
+        payload = b"*.Casino.Example\n.example.org\ncasino.example\ninvalid host\n"
         self.assertEqual(parse_domain_list(payload), ["casino.example", "example.org"])
 
     def test_domain_list_supports_dnsmasq_and_skips_allow_rules(self):
-        payload = b"server=/bet.example/\\naddress=/poker.example/\\n@@||safe.example^\\n"
+        payload = b"server=/bet.example/\naddress=/poker.example/\n@@||safe.example^\n"
         self.assertEqual(parse_domain_list(payload), ["bet.example", "poker.example"])
 
     def test_gambling_records_are_candidates(self):
