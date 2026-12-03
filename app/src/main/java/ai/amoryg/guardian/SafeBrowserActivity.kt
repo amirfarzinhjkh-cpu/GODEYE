@@ -42,7 +42,7 @@ class SafeBrowserActivity : Activity() {
         }
         addressBar = EditText(this).apply {
             hint = "آدرس سایت یا عبارت جست‌وجو"
-            singleLine = true
+            setSingleLine(true)
             setTextColor(Color.WHITE)
             setHintTextColor(Color.LTGRAY)
             setBackgroundColor(Color.rgb(35, 38, 46))
