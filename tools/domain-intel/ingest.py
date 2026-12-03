@@ -129,24 +129,29 @@ def parse_openphish(payload: bytes) -> list[str]:
 
 
 def parse_domain_list(payload: bytes) -> list[str]:
-    """Parse plain-domain, hosts-file, and common DNS blocklist lines."""
-    domains = []
+    """Parse plain domains, hosts files, dnsmasq and common adblock syntax."""
+    domains: list[str] = []
+    seen: set[str] = set()
     for raw_line in payload.decode("utf-8-sig", errors="replace").splitlines():
         line = raw_line.strip()
-        if not line or line.startswith(("#", "!", "[")):
+        if not line or line.startswith(("#", "!", "[", "@@")):
             continue
         if line.startswith("||") and line.endswith("^"):
             line = line[2:-1]
-        elif line.startswith(("0.0.0.0 ", "127.0.0.1 ", ":: ", "::1 ")):
+        elif line.startswith(("0.0.0.0 ", "127.0.0.1 ", ":: ", "::1 ", "0.0.0.0\\t", "127.0.0.1\\t")):
             parts = line.split()
             if len(parts) < 2:
                 continue
             line = parts[-1]
         elif line.startswith("server=/") and line.endswith("/"):
             line = line[len("server=/"):-1]
-        elif line.startswith("@@"):
-            continue
-        domains.append(line)
+        elif line.startswith("address=/") and line.endswith("/"):
+            line = line[len("address=/"):-1]
+        line = line.removeprefix("*.").removeprefix(".")
+        host = normalize_host(line)
+        if host and host not in seen:
+            seen.add(host)
+            domains.append(host)
     return domains
 
 
