@@ -265,7 +265,7 @@ class MainActivity : Activity() {
 
     private fun refreshIntelCount() {
         val count = DomainIntelStore(this).countGamblingCandidates()
-        intelCountLabel.text = "دامنه‌های کاندید ذخیره‌شده: $count\\nبرای دریافت آخرین فهرست‌ها، به‌روزرسانی را بزن."
+        intelCountLabel.text = "دامنه‌های کاندید ذخیره‌شده: $count\nبرای دریافت آخرین فهرست‌ها، به‌روزرسانی را بزن."
     }
 
     private fun sectionTitle(value: String) = label(value, 15, white, true).apply {
