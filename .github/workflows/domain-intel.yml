@@ -1,6 +1,11 @@
 name: Domain Intelligence Update
 
 on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - ".github/workflows/domain-intel.yml"
+      - "tools/domain-intel/**"
   schedule:
     - cron: "17 13 * * *"
   workflow_dispatch:
