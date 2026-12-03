@@ -18,10 +18,13 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import ai.amoryg.guardian.core.policy.DomainRecord
+import ai.amoryg.guardian.core.detection.DomainIntelStore
+import ai.amoryg.guardian.core.detection.DomainIntelSync
 
 class MainActivity : Activity() {
     private val preferences by lazy { getSharedPreferences("guardian_settings", MODE_PRIVATE) }
     private lateinit var countLabel: TextView
+    private lateinit var intelCountLabel: TextView
     private lateinit var domainInput: EditText
 
     private val bg = Color.rgb(9, 11, 16)
@@ -121,9 +124,48 @@ class MainActivity : Activity() {
         val modeCard = statCard("WEB", "محدوده فعلی")
         stats.addView(countCard, LinearLayout.LayoutParams(0, dp(86), 1f).apply { marginEnd = dp(7) })
         stats.addView(modeCard, LinearLayout.LayoutParams(0, dp(86), 1f).apply { marginStart = dp(7) })
-        content.addView(stats, marginParams(bottom = 20))
+        content.addView(stats, marginParams(bottom = 14))
         countLabel = countCard.getChildAt(0) as TextView
         updateCount()
+
+        val intelCard = card(LinearLayout.VERTICAL).apply {
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+        }
+        intelCard.addView(label("بانک اطلاعاتی دامنه‌های قمار", 15, white, true))
+        intelCountLabel = label("در حال بررسی بانک محلی…", 12, muted).apply {
+            setPadding(0, dp(7), 0, dp(10))
+            setLineSpacing(dp(2).toFloat(), 1f)
+        }
+        intelCard.addView(intelCountLabel)
+        val syncButton = actionButton("به‌روزرسانی بانک اطلاعاتی", surface2, white)
+        syncButton.setOnClickListener {
+            syncButton.isEnabled = false
+            syncButton.text = "در حال دریافت فهرست‌ها…"
+            DomainIntelSync(this).sync { result ->
+                runOnUiThread {
+                    syncButton.isEnabled = true
+                    syncButton.text = "به‌روزرسانی دوباره"
+                    result.onSuccess { report ->
+                        val sources = report.sourceCounts.entries.joinToString("\n") { (source, count) ->
+                            "$source: $count"
+                        }
+                        val errors = if (report.errors.isEmpty()) "" else
+                            "\nخطای منبع: " + report.errors.joinToString("؛ ")
+                        intelCountLabel.text =
+                            "مجموع دامنه‌های کاندید: ${report.totalCandidates}\n$sources$errors\nاین موارد فقط هشدار می‌دهند و خودکار مسدود نمی‌شوند."
+                        Toast.makeText(this, "بانک اطلاعاتی به‌روزرسانی شد.", Toast.LENGTH_SHORT).show()
+                    }.onFailure { error ->
+                        val count = DomainIntelStore(this).countGamblingCandidates()
+                        intelCountLabel.text =
+                            "دامنه‌های ذخیره‌شده: $count\nبه‌روزرسانی انجام نشد؛ داده قبلی حفظ شد.\n${error.message ?: "خطای نامشخص"}"
+                        Toast.makeText(this, "دریافت بانک ناموفق بود.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+        intelCard.addView(syncButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
+        content.addView(intelCard, marginParams(bottom = 18))
+        refreshIntelCount()
 
         content.addView(sectionTitle("فهرست مسدودسازی"))
         val domainsCard = card(LinearLayout.VERTICAL).apply {
@@ -219,6 +261,11 @@ class MainActivity : Activity() {
     private fun updateCount() {
         val count = preferences.getStringSet("blocked_domains", emptySet())?.size ?: 0
         countLabel.text = count.toString()
+    }
+
+    private fun refreshIntelCount() {
+        val count = DomainIntelStore(this).countGamblingCandidates()
+        intelCountLabel.text = "دامنه‌های کاندید ذخیره‌شده: $count\\nبرای دریافت آخرین فهرست‌ها، به‌روزرسانی را بزن."
     }
 
     private fun sectionTitle(value: String) = label(value, 15, white, true).apply {
