@@ -23,7 +23,7 @@ The intelligence pipeline combines independent feeds while preserving category a
 - **PhishTank**: verified and online phishing database (optional application key).
 - **URLhaus**: malware URL feed (optional abuse.ch Auth-Key).
 
-The scheduled workflow runs daily and on repository pushes. It writes a normalized, deduplicated JSON snapshot to `data/domain-intel/candidates.json`. All imported records are **CANDIDATE**; phishing and malware indicators are labeled separately from gambling. No feed can automatically mark a domain BLOCKED.
+The scheduled workflow runs daily and on repository pushes. It writes a normalized, deduplicated gzip JSON snapshot and a compact summary, uploads a short-lived Actions artifact, and refreshes the private `domain-intel-latest` GitHub Release. The full database is deliberately not committed to Git because the combined feed is large. All imported records are **CANDIDATE**; phishing and malware indicators are labeled separately from gambling. No feed can automatically mark a domain BLOCKED.
 
 Optional repository Actions secrets:
 - `URLHAUS_AUTH_KEY`: free community API key from abuse.ch.
