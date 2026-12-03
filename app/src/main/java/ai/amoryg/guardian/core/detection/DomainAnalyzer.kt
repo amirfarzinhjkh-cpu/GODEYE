@@ -31,7 +31,7 @@ class DomainAnalyzer(
 
     fun analyze(input: String): DomainAnalysis? {
         val host = extractHost(input) ?: return null
-        val known = host in knownDomains
+        val known = knownDomains.any { host == it || host.endsWith(".$it") }
         val labels = host.split('.')
         val matches = gamblingTerms.count { term -> labels.any { it.contains(term) } }
         val mirror = !known && trustedHosts.any { trusted ->
