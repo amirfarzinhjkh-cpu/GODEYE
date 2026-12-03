@@ -25,6 +25,10 @@ class RiskEngine(
 
         var score = 0
         val reasons = mutableListOf<String>()
+        if (signals.candidateGamblingDomain) {
+            score += 55
+            reasons += "دامنه در بانک اطلاعاتی قمار به‌عنوان مورد کاندید ثبت شده است"
+        }
 
         val keywordPoints = signals.gamblingKeywordMatches.coerceIn(0, 3) * 15
         if (keywordPoints > 0) {
@@ -49,8 +53,9 @@ class RiskEngine(
         }
 
         val finalScore = score.coerceIn(0, 100)
+        // Heuristics and imported feeds can warn or quarantine, never hard-block.
+        // BLOCK is reserved for an explicitly confirmed domain above.
         val action = when {
-            finalScore >= blockThreshold -> RiskAction.BLOCK
             finalScore >= quarantineThreshold -> RiskAction.QUARANTINE
             else -> RiskAction.ALLOW
         }
