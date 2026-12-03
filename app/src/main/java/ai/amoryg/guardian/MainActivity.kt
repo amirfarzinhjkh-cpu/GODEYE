@@ -2,6 +2,8 @@ package ai.amoryg.guardian
 
 import android.app.Activity
 import android.content.Intent
+import android.net.VpnService
+import android.os.Build
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -79,7 +81,30 @@ class MainActivity : Activity() {
         statusCard.addView(label("در حال حاضر بررسی و مسدودسازی فقط داخل مرورگر امن انجام می‌شود.", 12, muted).apply {
             setLineSpacing(dp(3).toFloat(), 1f)
         })
-        content.addView(statusCard, marginParams(bottom = 16))
+        content.addView(statusCard, marginParams(bottom = 12))
+
+        val protectButton = actionButton("فعال‌سازی محافظت DNS", accent, white)
+        protectButton.setOnClickListener {
+            val permissionIntent = VpnService.prepare(this)
+            if (permissionIntent != null) {
+                startActivityForResult(permissionIntent, VPN_REQUEST_CODE)
+            } else {
+                startGuardianVpn()
+            }
+        }
+        content.addView(protectButton, marginParams(height = dp(52), bottom = 8))
+
+        val stopProtectionButton = actionButton("خاموش کردن محافظت DNS", surface2, white)
+        stopProtectionButton.setOnClickListener { stopGuardianVpn() }
+        content.addView(stopProtectionButton, marginParams(height = dp(48), bottom = 8))
+
+        content.addView(label(
+            "این نسخه فقط DNS روی IPv4 را بررسی می‌کند. با v2rayNG یا هر VPN دیگر هم‌زمان فعال نمی‌شود.",
+            11, muted
+        ).apply {
+            setPadding(dp(2), dp(2), dp(2), dp(14))
+            setLineSpacing(dp(2).toFloat(), 1f)
+        })
 
         val browserButton = actionButton("باز کردن مرورگر امن", accent, white)
         browserButton.setOnClickListener {
@@ -153,6 +178,30 @@ class MainActivity : Activity() {
         setContentView(scroll)
     }
 
+    @Deprecated("Deprecated in Android API 33")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == VPN_REQUEST_CODE) {
+            if (resultCode == RESULT_OK) startGuardianVpn()
+            else Toast.makeText(this, "مجوز VPN داده نشد؛ محافظت فعال نشد.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun startGuardianVpn() {
+        val serviceIntent = Intent(this, GuardianVpnService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(serviceIntent)
+        } else {
+            startService(serviceIntent)
+        }
+        Toast.makeText(this, "درخواست فعال‌سازی محافظت DNS ارسال شد.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun stopGuardianVpn() {
+        stopService(Intent(this, GuardianVpnService::class.java))
+        Toast.makeText(this, "درخواست خاموش‌کردن محافظت ارسال شد.", Toast.LENGTH_SHORT).show()
+    }
+
     private fun addDomain() {
         val host = DomainRecord.normalizeHost(domainInput.text.toString())
         if (host == null) {
@@ -224,4 +273,8 @@ class MainActivity : Activity() {
         }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    companion object {
+        private const val VPN_REQUEST_CODE = 7313
+    }
 }
