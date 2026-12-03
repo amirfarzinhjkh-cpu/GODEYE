@@ -15,7 +15,19 @@ Early development. The current build pipeline and hostname-analysis engine are b
 - Android allows only one active VPN service per user/profile. A local VPN blocker cannot run concurrently with v2rayNG as a second VPN.
 
 ## Domain intelligence
-The initial source is the Bakht gambling-directory section. Source attribution and discovery time are retained. The source is not treated as authoritative; records begin as CANDIDATE and require independent validation before blocking.
+The intelligence pipeline combines independent feeds while preserving category and provenance:
+- **Bakht**: specialist discovery source for Persian gambling directories; candidate-only until independently reviewed.
+- **OpenPhish**: verified phishing URL feed.
+- **PhishTank**: verified and online phishing database (optional application key).
+- **URLhaus**: malware URL feed (optional abuse.ch Auth-Key).
+
+The scheduled workflow runs daily and can also be started manually. It writes a normalized, deduplicated JSON snapshot to `data/domain-intel/candidates.json`. All imported records are **CANDIDATE**; phishing and malware indicators are labeled separately from gambling. No feed can automatically mark a domain BLOCKED.
+
+Optional repository Actions secrets:
+- `URLHAUS_AUTH_KEY`: free community API key from abuse.ch.
+- `PHISHTANK_APP_KEY`: PhishTank application key. Without it, the automated bulk feed is not requested.
+
+The ingestion tool uses only Python's standard library and has offline parser tests under `tools/domain-intel`. Google Safe Browsing is reserved for a future URL-lookup integration; it is not a downloadable gambling-domain list.
 
 ## Build
 GitHub Actions runs the Android debug build and uploads the APK artifact when successful.
