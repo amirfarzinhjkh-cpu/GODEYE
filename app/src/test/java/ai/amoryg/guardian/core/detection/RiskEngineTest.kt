@@ -23,6 +23,20 @@ class RiskEngineTest {
     }
 
     @Test
+    fun importedCandidateOnlyTriggersWarningAndNeverHardBlocks() {
+        val verdict = engine.evaluate(RiskSignals(candidateGamblingDomain = true))
+        assertEquals(RiskAction.QUARANTINE, verdict.action)
+    }
+
+    @Test
+    fun heuristicSignalsNeverHardBlockWithoutConfirmation() {
+        val verdict = engine.evaluate(
+            RiskSignals(gamblingKeywordMatches = 3, gamblingPaymentFlow = true, bettingOrCasinoIndicators = true)
+        )
+        assertEquals(RiskAction.QUARANTINE, verdict.action)
+    }
+
+    @Test
     fun noSignalsAreAllowed() {
         val verdict = engine.evaluate(RiskSignals())
         assertEquals(0, verdict.score)
