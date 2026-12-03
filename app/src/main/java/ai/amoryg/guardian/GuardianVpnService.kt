@@ -9,6 +9,7 @@ import android.content.pm.ServiceInfo
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import ai.amoryg.guardian.core.detection.DomainIntelStore
 import androidx.core.app.NotificationCompat
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -25,7 +26,7 @@ import kotlin.concurrent.thread
  *
  * It routes only DNS traffic addressed to the private DNS endpoint into the TUN.
  * All other IP traffic remains outside this VPN. It blocks only domains explicitly
- * stored in guardian_settings/blocked_domains; it does not classify candidate feeds.
+ * stored in guardian_settings/blocked_domains. Candidate-feed matches only trigger warnings.
  *
  * Android permits one active VPN per user/profile, so this cannot run alongside
  * v2rayNG as a separate VPN.
