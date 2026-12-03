@@ -1,0 +1,40 @@
+{
+  "generated_at_epoch_millis": 1796324327436,
+  "policy": "All imported domains are CANDIDATE. No source automatically authorizes blocking.",
+  "records": [
+    {
+      "category": "phishing",
+      "confidence": 70,
+      "discovered_at_epoch_millis": 1796324326600,
+      "evidence": [
+        "listed_by_source",
+        "source_status_verified"
+      ],
+      "host": "infozaem.com",
+      "source": "openphish",
+      "source_url": "https://www.openphish.eu/api-docs",
+      "status": "CANDIDATE"
+    },
+    {
+      "category": "phishing",
+      "confidence": 70,
+      "discovered_at_epoch_millis": 1796324326600,
+      "evidence": [
+        "listed_by_source",
+        "source_status_verified"
+      ],
+      "host": "uacred.com",
+      "source": "openphish",
+      "source_url": "https://www.openphish.eu/api-docs",
+      "status": "CANDIDATE"
+    }
+  ],
+  "schema_version": 1,
+  "sources": [
+    {
+      "candidate_count": "2",
+      "source": "openphish",
+      "status": "ok"
+    }
+  ]
+}
