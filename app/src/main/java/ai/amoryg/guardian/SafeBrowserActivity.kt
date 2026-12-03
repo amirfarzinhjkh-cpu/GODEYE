@@ -68,7 +68,11 @@ class SafeBrowserActivity : Activity() {
             setPadding(12, 4, 12, 8)
         }
 
-        val blockedHosts = getSharedPreferences("guardian_settings", MODE_PRIVATE)\n            .getStringSet("blocked_domains", emptySet())?.toSet() ?: emptySet()\n        analyzer = DomainAnalyzer(knownGamblingDomains = blockedHosts)\n\n        webView = WebView(this)
+        val blockedHosts = getSharedPreferences("guardian_settings", MODE_PRIVATE)
+            .getStringSet("blocked_domains", emptySet())?.toSet() ?: emptySet()
+        analyzer = DomainAnalyzer(knownGamblingDomains = blockedHosts)
+
+        webView = WebView(this)
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
