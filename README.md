@@ -2,26 +2,30 @@
 
 Android anti-gambling protection app. Private development repository.
 
-## Project status
-Early scaffold — not a functioning blocker yet.
+## Current status
+Early development. The current build pipeline and hostname-analysis engine are being validated. This is not yet a functioning device-wide blocker.
 
-## Principles
-- Android app in Kotlin; no root required.
-- Modular detection, policy, protection, storage, and UI layers.
-- Conservative decisions: block confirmed gambling domains; quarantine uncertain matches for review.
+## Design principles
+- Kotlin Android app; no root required.
+- Modular detection, policy, data, protection, and UI layers.
+- A domain found on an external directory is a **candidate**, never an automatic block.
+- Only an explicitly verified and blocked record may trigger a block decision.
 - Privacy-first: no browsing-content upload by default.
-- Must coexist with the user's existing VPN where technically possible. Android permits only one active VPN service per user/profile, so a second local VPN cannot run alongside v2rayNG.
+- No claim of complete HTTPS page inspection.
+- Android allows only one active VPN service per user/profile. A local VPN blocker cannot run concurrently with v2rayNG as a second VPN.
+
+## Domain intelligence
+The initial source is the Bakht gambling-directory section. Source attribution and discovery time are retained. The source is not treated as authoritative; records begin as CANDIDATE and require independent validation before blocking.
 
 ## Build
-GitHub Actions builds a debug APK on pushes and pull requests. Download it from the workflow run's Artifacts section.
+GitHub Actions runs the Android debug build and uploads the APK artifact when successful.
 
-## Planned modules
-- `core/model`: domain verdicts and risk scores
-- `core/detection`: domain rules and reputation checks
-- `core/policy`: allow/block/quarantine decisions
-- `data`: Room database and rule updates
-- `protection`: integration points for supported Android protection methods
-- `app`: UI and settings
+## Release acceptance criteria
+- Clean CI build and passing unit tests.
+- Domain normalization and policy tests.
+- Working, user-visible protection controls and transparent permission handling.
+- Real-device tests on Android 16 / HyperOS, including v2rayNG coexistence limitations.
+- False-positive review and recovery/allowlist flow.
 
-## Safety note
-This app is intended to help the device owner avoid gambling services. It does not guarantee detection of every site or payment flow. HTTPS page contents cannot be inspected by a normal app without explicit browser integration or risky TLS interception.
+## Limitations
+A normal Android app cannot inspect arbitrary HTTPS page content without browser integration or risky TLS interception. Accessibility-based detection is not universal. A second VpnService cannot coexist with v2rayNG. These are platform constraints, not bugs that can be solved by claiming full coverage.
