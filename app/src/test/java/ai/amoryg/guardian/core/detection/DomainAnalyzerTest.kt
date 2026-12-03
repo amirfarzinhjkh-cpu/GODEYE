@@ -1,0 +1,33 @@
+package ai.amoryg.guardian.core.detection
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class DomainAnalyzerTest {
+    @Test fun extractsHostFromUrlAndIgnoresPath() {
+        val result = DomainAnalyzer().analyze("https://www.example.com/login?next=casino")
+        assertEquals("www.example.com", result?.host)
+        assertEquals(0, result?.gamblingKeywordMatches)
+    }
+
+    @Test fun detectsGamblingTermsInHostname() {
+        val result = DomainAnalyzer().analyze("https://online-casino.example/")
+        assertTrue(result!!.bettingOrCasinoIndicators)
+        assertTrue(result.gamblingKeywordMatches > 0)
+    }
+
+    @Test fun recognizesExactKnownDomain() {
+        val result = DomainAnalyzer(setOf("bad-casino.example"))
+            .analyze("https://BAD-CASINO.EXAMPLE/path")
+        assertTrue(result!!.isKnownGamblingDomain)
+    }
+
+    @Test fun normalizesInternationalizedDomain() {
+        val result = DomainAnalyzer().analyze("https://пример.рф")
+        assertEquals("xn--e1afmkfd.xn--p1ai", result?.host)
+    }
+
+    @Test fun rejectsMalformedInput() {
+        assertNull(DomainAnalyzer().analyze("not a domain"))
+    }
+}
