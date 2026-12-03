@@ -2,7 +2,7 @@ import bz2
 import json
 import unittest
 
-from ingest import normalize_host, parse_openphish, parse_phishtank, parse_urlhaus, records_for
+from ingest import normalize_host, parse_domain_list, parse_openphish, parse_phishtank, parse_urlhaus, records_for
 
 
 class IngestionTests(unittest.TestCase):
@@ -18,6 +18,18 @@ class IngestionTests(unittest.TestCase):
     def test_openphish_parser(self):
         payload = json.dumps([{"url": "https://phish.example/login"}, {"url": "bad"}]).encode()
         self.assertEqual(parse_openphish(payload), ["https://phish.example/login"])
+
+    def test_gambling_domain_list_formats(self):
+        payload = b"# comment\\nexample.com\\n0.0.0.0 casino.example\\n||bet.example^\\n"
+        self.assertEqual(
+            parse_domain_list(payload),
+            ["example.com", "casino.example", "bet.example"],
+        )
+
+    def test_gambling_records_are_candidates(self):
+        records = records_for("hagezi_gambling", ["example-casino.test"], 123)
+        self.assertEqual(records[0]["category"], "gambling")
+        self.assertEqual(records[0]["status"], "CANDIDATE")
 
     def test_urlhaus_csv_parser(self):
         payload = b"# comment\nid,url,status\n1,https://malware.example/dropper,online\n"
