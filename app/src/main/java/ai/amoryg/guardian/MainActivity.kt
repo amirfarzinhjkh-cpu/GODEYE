@@ -54,7 +54,7 @@ class MainActivity : Activity() {
         }
         val domainInput = EditText(this).apply {
             hint = "دامنه برای مسدودسازی دستی"
-            singleLine = true
+            setSingleLine(true)
             setTextColor(Color.WHITE)
             setHintTextColor(Color.LTGRAY)
             setPadding(12, 8, 12, 8)
