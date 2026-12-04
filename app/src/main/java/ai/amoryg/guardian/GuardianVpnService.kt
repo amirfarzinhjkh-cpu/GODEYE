@@ -37,19 +37,21 @@ class GuardianVpnService : VpnService() {
     private val intelStore by lazy { DomainIntelStore(this) }
     private val warnedCandidates = ConcurrentHashMap.newKeySet<String>()
     private var worker: Thread? = null
+    @Volatile private var latestStartId: Int = 0
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStartId = startId
         createNotificationChannel()
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(NOTIFICATION_ID, buildNotification())
         }
-        if (!running.get()) establishTunnel()
+        if (!running.get()) establishTunnel(startId)
         return START_STICKY
     }
 
-    private fun establishTunnel() {
+    private fun establishTunnel(startId: Int) {
         val descriptor = try {
             Builder()
                 .setSession("AMORYG GUARDIAN DNS")
@@ -63,7 +65,7 @@ class GuardianVpnService : VpnService() {
         }
 
         if (descriptor == null) {
-            stopSelf()
+            stopSelfResult(startId)
             return
         }
 
@@ -116,7 +118,9 @@ class GuardianVpnService : VpnService() {
             try { descriptor.close() } catch (_: Exception) {}
             if (tunnel === descriptor) tunnel = null
             worker = null
-            stopSelf()
+            // Stop only against the newest start request. A stale worker must not
+            // stop a service instance that received a later start command.
+            stopSelfResult(latestStartId)
         }
     }
 
