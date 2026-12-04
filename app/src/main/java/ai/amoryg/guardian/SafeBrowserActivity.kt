@@ -1,6 +1,7 @@
 package ai.amoryg.guardian
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import android.app.AlertDialog
 import android.graphics.Color
 import android.os.Bundle
@@ -8,6 +9,10 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
+import android.webkit.SslErrorHandler
+import android.net.http.SslError
+import android.webkit.SafeBrowsingResponse
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
@@ -16,13 +21,14 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import ai.amoryg.guardian.core.detection.DomainAnalyzer
+import ai.amoryg.guardian.core.detection.DomainIntelStore
 import ai.amoryg.guardian.core.detection.RiskAction
 import ai.amoryg.guardian.core.detection.RiskEngine
 import ai.amoryg.guardian.core.detection.RiskSignals
 import java.net.URLEncoder
 import java.util.Locale
 
-class SafeBrowserActivity : Activity() {
+class SafeBrowserActivity : ComponentActivity() {
     private lateinit var addressBar: EditText
     private lateinit var webView: WebView
     private lateinit var analyzer: DomainAnalyzer
@@ -70,7 +76,11 @@ class SafeBrowserActivity : Activity() {
 
         val blockedHosts = getSharedPreferences("guardian_settings", MODE_PRIVATE)
             .getStringSet("blocked_domains", emptySet())?.toSet() ?: emptySet()
-        analyzer = DomainAnalyzer(knownGamblingDomains = blockedHosts)
+        val intelStore = DomainIntelStore(this)
+        analyzer = DomainAnalyzer(
+            knownGamblingDomains = blockedHosts,
+            candidateDomainLookup = intelStore::isGamblingCandidate
+        )
 
         webView = WebView(this)
         webView.settings.apply {
@@ -79,6 +89,7 @@ class SafeBrowserActivity : Activity() {
             allowFileAccess = false
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            safeBrowsingEnabled = true
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
         }
@@ -91,6 +102,36 @@ class SafeBrowserActivity : Activity() {
             override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
                 return inspectNavigation(view, url)
             }
+
+            override fun onReceivedSslError(
+                view: WebView,
+                handler: SslErrorHandler,
+                error: SslError
+            ) {
+                // Never let users bypass certificate validation from this browser.
+                handler.cancel()
+                Toast.makeText(this@SafeBrowserActivity, "گواهی امنیتی سایت معتبر نیست؛ اتصال متوقف شد.", Toast.LENGTH_LONG).show()
+            }
+
+            override fun onSafeBrowsingHit(
+                view: WebView,
+                request: WebResourceRequest,
+                threatType: Int,
+                callback: SafeBrowsingResponse
+            ) {
+                callback.backToSafety(true)
+                Toast.makeText(this@SafeBrowserActivity, "Google Safe Browsing این صفحه را خطرناک تشخیص داد.", Toast.LENGTH_LONG).show()
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView,
+                detail: RenderProcessGoneDetail
+            ): Boolean {
+                (view.parent as? ViewGroup)?.removeView(view)
+                view.destroy()
+                Toast.makeText(this@SafeBrowserActivity, "پردازش مرورگر متوقف شد؛ صفحه را دوباره باز کن.", Toast.LENGTH_LONG).show()
+                return true
+            }
         }
 
         root.addView(controls)
@@ -99,15 +140,17 @@ class SafeBrowserActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
         setContentView(root)
+        installBackNavigation()
     }
 
     private fun openAddress() {
         val raw = addressBar.text.toString().trim()
         if (raw.isEmpty()) return
-        val candidate = if (raw.contains("://")) raw else if (raw.contains(" ")) {
-            "https://duckduckgo.com/?q=" + URLEncoder.encode(raw, "UTF-8")
-        } else {
-            "https://$raw"
+        val candidate = when {
+            raw.startsWith("http://", ignoreCase = true) -> "https://" + raw.substringAfter("://")
+            raw.contains("://") -> raw
+            raw.contains(" ") -> "https://duckduckgo.com/?q=" + URLEncoder.encode(raw, "UTF-8")
+            else -> "https://$raw"
         }
         navigateSafely(candidate)
     }
@@ -125,7 +168,7 @@ class SafeBrowserActivity : Activity() {
         } catch (_: Exception) {
             null
         }
-        if (scheme != "http" && scheme != "https") {
+        if (scheme != "https") {
             Toast.makeText(this, "این نوع پیوند در مرورگر امن پشتیبانی نمی‌شود.", Toast.LENGTH_SHORT).show()
             return true
         }
@@ -140,6 +183,7 @@ class SafeBrowserActivity : Activity() {
         val verdict = riskEngine.evaluate(
             RiskSignals(
                 confirmedGamblingDomain = analysis.isKnownGamblingDomain,
+                candidateGamblingDomain = analysis.isCandidateGamblingDomain,
                 gamblingKeywordMatches = analysis.gamblingKeywordMatches,
                 bettingOrCasinoIndicators = analysis.bettingOrCasinoIndicators,
                 suspectedMirrorDomain = analysis.suspectedMirrorDomain,
@@ -181,13 +225,16 @@ class SafeBrowserActivity : Activity() {
             .show()
     }
 
-    @Suppress("DEPRECATION")
-    override fun onBackPressed() {
-        if (::webView.isInitialized && webView.canGoBack()) {
-            webView.goBack()
-        } else {
-            super.onBackPressed()
-        }
+    private fun installBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (::webView.isInitialized && webView.canGoBack()) {
+                    webView.goBack()
+                } else {
+                    finish()
+                }
+            }
+        })
     }
 
     override fun onDestroy() {

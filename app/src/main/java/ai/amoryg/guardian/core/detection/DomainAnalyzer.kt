@@ -11,6 +11,7 @@ import java.util.Locale
 data class DomainAnalysis(
     val host: String,
     val isKnownGamblingDomain: Boolean,
+    val isCandidateGamblingDomain: Boolean,
     val gamblingKeywordMatches: Int,
     val bettingOrCasinoIndicators: Boolean,
     val suspectedMirrorDomain: Boolean
@@ -18,7 +19,8 @@ data class DomainAnalysis(
 
 class DomainAnalyzer(
     knownGamblingDomains: Set<String> = emptySet(),
-    private val trustedBrandHosts: Set<String> = emptySet()
+    private val trustedBrandHosts: Set<String> = emptySet(),
+    private val candidateDomainLookup: ((String) -> Boolean)? = null
 ) {
     private val knownDomains = knownGamblingDomains.mapNotNull(::normalizeDomain).toSet()
     private val trustedHosts = trustedBrandHosts.mapNotNull(::normalizeDomain).toSet()
@@ -41,6 +43,7 @@ class DomainAnalyzer(
         return DomainAnalysis(
             host = host,
             isKnownGamblingDomain = known,
+            isCandidateGamblingDomain = candidateDomainLookup?.invoke(host) == true,
             gamblingKeywordMatches = matches.coerceAtMost(3),
             bettingOrCasinoIndicators = labels.any { label -> bettingTerms.any(label::contains) },
             suspectedMirrorDomain = mirror
@@ -55,9 +58,17 @@ class DomainAnalyzer(
             val authority = URI(candidate).rawAuthority ?: return null
             val withoutUserInfo = authority.substringAfterLast('@')
             if (withoutUserInfo.startsWith("[")) return null
-            val host = if (withoutUserInfo.count { it == ':' } == 1) {
-                withoutUserInfo.substringBeforeLast(':')
-            } else withoutUserInfo
+            val colonCount = withoutUserInfo.count { it == ':' }
+            val host = when (colonCount) {
+                0 -> withoutUserInfo
+                1 -> {
+                    val (hostname, portText) = withoutUserInfo.split(':', limit = 2)
+                    val port = portText.toIntOrNull() ?: return null
+                    if (hostname.isEmpty() || port !in 0..65535) return null
+                    hostname
+                }
+                else -> return null
+            }
             normalizeDomain(host)
         } catch (_: Exception) {
             null
@@ -70,7 +81,13 @@ class DomainAnalyzer(
         return try {
             IDN.toASCII(trimmed, IDN.USE_STD3_ASCII_RULES)
                 .lowercase(Locale.ROOT)
-                .takeIf { it.contains('.') && it.length <= 253 }
+                .takeIf { host ->
+                    host.length <= 253 &&
+                        host.split('.').size >= 2 &&
+                        host.split('.').all { label ->
+                            label.isNotEmpty() && label.length <= 63
+                        }
+                }
         } catch (_: IllegalArgumentException) {
             null
         }
