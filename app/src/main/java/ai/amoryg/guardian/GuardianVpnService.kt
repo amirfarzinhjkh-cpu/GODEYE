@@ -100,7 +100,7 @@ class GuardianVpnService : VpnService() {
         try {
             val input = FileInputStream(descriptor.fileDescriptor)
             val output = FileOutputStream(descriptor.fileDescriptor)
-            val buffer = ByteArray(32767)
+            val buffer = ByteArray(65535)
             while (running.get()) {
                 val length = input.read(buffer)
                 if (length <= 0) break
@@ -252,9 +252,21 @@ class GuardianVpnService : VpnService() {
                     if (!contentType.equals(DOH_MIME, ignoreCase = true)) return@use
                     val body = response.body ?: return@use
                     if (body.contentLength() > MAX_DNS_RESPONSE_BYTES) return@use
-                    val dnsResponse = body.bytes()
-                    if (dnsResponse.size > MAX_DNS_RESPONSE_BYTES ||
-                        dnsResponse.size < 17 ||
+                    val boundedBuffer = ByteArray(MAX_DNS_RESPONSE_BYTES.toInt() + 1)
+                    var receivedBytes = 0
+                    val stream = body.byteStream()
+                    while (receivedBytes < boundedBuffer.size) {
+                        val count = stream.read(
+                            boundedBuffer,
+                            receivedBytes,
+                            boundedBuffer.size - receivedBytes
+                        )
+                        if (count < 0) break
+                        receivedBytes += count
+                    }
+                    if (receivedBytes > MAX_DNS_RESPONSE_BYTES.toInt()) return@use
+                    val dnsResponse = boundedBuffer.copyOf(receivedBytes)
+                    if (dnsResponse.size < 17 ||
                         readU16(dnsResponse, 0) != expectedId
                     ) return@use
                     val queryQuestionEnd = dnsQuestionEnd(query) ?: return@use
