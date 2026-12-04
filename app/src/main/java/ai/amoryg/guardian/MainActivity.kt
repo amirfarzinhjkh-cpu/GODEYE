@@ -224,22 +224,24 @@ class MainActivity : Activity() {
             // Android 15+ enforces edge-to-edge for targetSdk 35. Keep the
             // dashboard clear of status/navigation bars on compact phones.
             setOnApplyWindowInsetsListener { _, insets ->
-                val bars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    insets.getInsets(WindowInsets.Type.systemBars())
+                val topInset: Int
+                val bottomInset: Int
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val bars = insets.getInsets(WindowInsets.Type.systemBars())
+                    topInset = bars.top
+                    bottomInset = bars.bottom
                 } else {
                     @Suppress("DEPRECATION")
-                    android.graphics.Insets.of(
-                        insets.systemWindowInsetLeft,
-                        insets.systemWindowInsetTop,
-                        insets.systemWindowInsetRight,
-                        insets.systemWindowInsetBottom
-                    )
+                    run {
+                        topInset = insets.systemWindowInsetTop
+                        bottomInset = insets.systemWindowInsetBottom
+                    }
                 }
                 content.setPadding(
                     dp(20),
-                    dp(24) + bars.top,
+                    dp(24) + topInset,
                     dp(20),
-                    dp(28) + bars.bottom
+                    dp(28) + bottomInset
                 )
                 insets
             }
