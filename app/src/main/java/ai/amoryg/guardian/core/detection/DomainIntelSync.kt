@@ -77,7 +77,7 @@ class DomainIntelSync(context: Context) {
                     // Count UTF-8 bytes, not UTF-16 characters; reserve two bytes for CRLF.
                     totalBytes += line.toByteArray(Charsets.UTF_8).size.toLong() + 2L
                     if (totalBytes > MAX_FEED_BYTES) throw IllegalStateException("Feed exceeded size limit")
-                    result.addAll(parseDomainLine(line))
+                    result.addAll(DomainFeedParser.parseLine(line))
                     if (result.size > MAX_DOMAINS_PER_FEED) throw IllegalStateException("Feed exceeded domain limit")
                 }
             }
@@ -87,38 +87,12 @@ class DomainIntelSync(context: Context) {
         }
     }
 
-    private fun parseDomainLine(raw: String): Set<String> {
-        val line = raw.trim().removePrefix("\uFEFF")
-        if (line.isEmpty() || line.startsWith("#") || line.startsWith("!") ||
-            line.startsWith("[") || line.startsWith("@@")) return emptySet()
-
-        // Hosts files can map one IP to several aliases; keep every hostname.
-        val uncommented = line.substringBefore("#").trim()
-        if (uncommented.isEmpty()) return emptySet()
-        val tokens = uncommented.split(Regex("\\s+")).filter { it.isNotBlank() }
-        if (tokens.size > 1 && tokens.first() in HOSTS_FILE_ADDRESSES) {
-            return tokens.drop(1).mapNotNull { token ->
-                ai.amoryg.guardian.core.policy.DomainRecord.normalizeHost(
-                    token.removePrefix("*.").removePrefix(".")
-                )
-            }.toSet()
-        }
-
-        val domain = when {
-            line.startsWith("||") && line.endsWith("^") -> line.substring(2, line.length - 1)
-            line.startsWith("server=/") && line.endsWith("/") -> line.removePrefix("server=/").dropLast(1)
-            line.startsWith("address=/") && line.endsWith("/") -> line.removePrefix("address=/").dropLast(1)
-            else -> uncommented
-        }.removePrefix("*.").removePrefix(".").trim()
-        return setOfNotNull(ai.amoryg.guardian.core.policy.DomainRecord.normalizeHost(domain))
-    }
 
     private data class Feed(val id: String, val url: String)
 
     companion object {
         // One process-wide worker avoids leaking a new executor thread per sync-button tap.
         private val EXECUTOR = Executors.newSingleThreadExecutor()
-        private val HOSTS_FILE_ADDRESSES = setOf("0.0.0.0", "127.0.0.1", "::", "::1")
         private const val MAX_FEED_BYTES = 32L * 1024L * 1024L
         private const val MAX_DOMAINS_PER_FEED = 600_000
     }
