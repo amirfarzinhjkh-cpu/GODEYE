@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -217,10 +218,34 @@ class MainActivity : Activity() {
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
+            clipToPadding = false
             setBackgroundColor(bg)
             addView(content)
+            // Android 15+ enforces edge-to-edge for targetSdk 35. Keep the
+            // dashboard clear of status/navigation bars on compact phones.
+            setOnApplyWindowInsetsListener { _, insets ->
+                val bars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    insets.getInsets(WindowInsets.Type.systemBars())
+                } else {
+                    @Suppress("DEPRECATION")
+                    android.graphics.Insets.of(
+                        insets.systemWindowInsetLeft,
+                        insets.systemWindowInsetTop,
+                        insets.systemWindowInsetRight,
+                        insets.systemWindowInsetBottom
+                    )
+                }
+                content.setPadding(
+                    dp(20),
+                    dp(24) + bars.top,
+                    dp(20),
+                    dp(28) + bars.bottom
+                )
+                insets
+            }
         }
         setContentView(scroll)
+        scroll.requestApplyInsets()
     }
 
     override fun onRequestPermissionsResult(
