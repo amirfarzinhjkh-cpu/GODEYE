@@ -40,6 +40,21 @@ class DomainAnalyzerTest {
         assertEquals("xn--e1afmkfd.xn--p1ai", result?.host)
     }
 
+
+    @Test fun stripsUserInfoAndValidPortFromAuthority() {
+        val result = DomainAnalyzer().analyze("https://user:pass@example.com:8443/path")
+        assertEquals("example.com", result?.host)
+    }
+
+    @Test fun rejectsMalformedPortsInsteadOfTreatingThemAsHosts() {
+        assertNull(DomainAnalyzer().analyze("https://example.com:notaport"))
+        assertNull(DomainAnalyzer().analyze("https://example.com:65536"))
+    }
+
+    @Test fun rejectsIpv6LiteralUntilIpv6SupportIsImplemented() {
+        assertNull(DomainAnalyzer().analyze("https://[2001:db8::1]/"))
+    }
+
     @Test fun rejectsMalformedInput() {
         assertNull(DomainAnalyzer().analyze("not a domain"))
     }
