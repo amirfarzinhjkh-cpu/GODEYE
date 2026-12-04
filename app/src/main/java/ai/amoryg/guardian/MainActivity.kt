@@ -271,7 +271,8 @@ class MainActivity : Activity() {
     }
 
     private fun refreshProtectionStatus() {
-        val active = preferences.getBoolean("vpn_active", false)
+        val active = preferences.getBoolean("vpn_active", false) &&
+            preferences.getInt("vpn_pid", -1) == android.os.Process.myPid()
         val green = Color.rgb(55, 190, 125)
         val badgeBg = if (active) Color.rgb(19, 55, 43) else Color.rgb(59, 24, 34)
         statusDot.setTextColor(if (active) green else accent)
