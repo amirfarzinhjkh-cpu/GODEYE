@@ -240,8 +240,8 @@ class GuardianVpnService : VpnService() {
                     (response[2].toInt() and 0x78) != (query[2].toInt() and 0x78) ||
                     readDnsQuestionHost(response) != expectedHost ||
                     responseQuestionEnd - 12 != queryQuestionEnd - 12 ||
-                    !response.copyOfRange(12, responseQuestionEnd)
-                        .contentEquals(query.copyOfRange(12, queryQuestionEnd))
+                    readU16(response, responseQuestionEnd - 4) != readU16(query, queryQuestionEnd - 4) ||
+                    readU16(response, responseQuestionEnd - 2) != readU16(query, queryQuestionEnd - 2)
                 ) continue
                 return response
             } catch (_: SocketTimeoutException) {
