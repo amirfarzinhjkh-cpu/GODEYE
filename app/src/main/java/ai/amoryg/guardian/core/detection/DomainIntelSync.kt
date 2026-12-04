@@ -16,10 +16,8 @@ data class DomainIntelSyncResult(
 /** Downloads maintained public gambling feeds; imported entries remain warning-only candidates. */
 class DomainIntelSync(context: Context) {
     private val appContext = context.applicationContext
-    private val executor = Executors.newSingleThreadExecutor()
-
     fun sync(callback: (Result<DomainIntelSyncResult>) -> Unit) {
-        executor.execute {
+        EXECUTOR.execute {
             try {
                 val store = DomainIntelStore(appContext)
                 val errors = mutableListOf<String>()
@@ -76,7 +74,8 @@ class DomainIntelSync(context: Context) {
             BufferedReader(InputStreamReader(connection.inputStream, Charsets.UTF_8)).use { reader ->
                 while (true) {
                     val line = reader.readLine() ?: break
-                    totalBytes += line.length
+                    // Count UTF-8 bytes, not UTF-16 characters; reserve two bytes for CRLF.
+                    totalBytes += line.toByteArray(Charsets.UTF_8).size.toLong() + 2L
                     if (totalBytes > MAX_FEED_BYTES) throw IllegalStateException("Feed exceeded size limit")
                     parseDomainLine(line)?.let { result.add(it) }
                     if (result.size > MAX_DOMAINS_PER_FEED) throw IllegalStateException("Feed exceeded domain limit")
@@ -108,6 +107,8 @@ class DomainIntelSync(context: Context) {
     private data class Feed(val id: String, val url: String)
 
     companion object {
+        // One process-wide worker avoids leaking a new executor thread per sync-button tap.
+        private val EXECUTOR = Executors.newSingleThreadExecutor()
         private const val MAX_FEED_BYTES = 32L * 1024L * 1024L
         private const val MAX_DOMAINS_PER_FEED = 600_000
     }
