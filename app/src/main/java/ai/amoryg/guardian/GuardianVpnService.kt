@@ -75,24 +75,19 @@ class GuardianVpnService : VpnService() {
     }
 
     private fun processPackets(descriptor: ParcelFileDescriptor) {
-        val input = FileInputStream(descriptor.fileDescriptor)
-        val output = FileOutputStream(descriptor.fileDescriptor)
-        val upstream = try {
-            DatagramSocket().also {
-                if (!protect(it)) throw IllegalStateException("Unable to protect DNS upstream socket")
-                it.soTimeout = 1200
-            }
-        } catch (_: Exception) {
-            running.set(false)
-            stopSelf()
-            return
-        }
-
-        val buffer = ByteArray(32767)
+        var upstream: DatagramSocket? = null
         try {
+            val input = FileInputStream(descriptor.fileDescriptor)
+            val output = FileOutputStream(descriptor.fileDescriptor)
+            val socket = DatagramSocket()
+            upstream = socket
+            if (!protect(socket)) throw IllegalStateException("Unable to protect DNS upstream socket")
+            socket.soTimeout = 1200
+
+            val buffer = ByteArray(32767)
             while (running.get()) {
                 val length = input.read(buffer)
-                if (length <= 0) continue
+                if (length <= 0) break
                 val packet = buffer.copyOf(length)
                 val parsed = parseDnsPacket(packet) ?: continue
                 if (intelStore.isGamblingCandidate(parsed.host) && warnedCandidates.add(parsed.host)) {
@@ -101,7 +96,7 @@ class GuardianVpnService : VpnService() {
                 val response = if (isBlocked(parsed.host)) {
                     makeDnsError(parsed.dnsPayload, 3)
                 } else {
-                    forwardDns(upstream, parsed.dnsPayload) ?: makeDnsError(parsed.dnsPayload, 2)
+                    forwardDns(socket, parsed.dnsPayload) ?: makeDnsError(parsed.dnsPayload, 2)
                 }
 
                 val replyPacket = buildIpv4UdpPacket(
@@ -114,13 +109,13 @@ class GuardianVpnService : VpnService() {
                 output.write(replyPacket)
             }
         } catch (_: Exception) {
-            // The system may close the TUN while the user revokes VPN permission.
+            // The system may close the TUN or revoke VPN permission at any time.
         } finally {
             running.set(false)
-            upstream.close()
-            try { input.close() } catch (_: Exception) {}
-            try { output.close() } catch (_: Exception) {}
+            try { upstream?.close() } catch (_: Exception) {}
             try { descriptor.close() } catch (_: Exception) {}
+            if (tunnel === descriptor) tunnel = null
+            worker = null
             stopSelf()
         }
     }
