@@ -54,18 +54,14 @@ class DomainIntelStore(context: Context) : SQLiteOpenHelper(
     }
 
     fun isGamblingCandidate(host: String): Boolean {
-        val labels = host.trimEnd('.').lowercase().split('.')
-        val db = readableDatabase
-        for (start in labels.indices) {
-            val suffix = labels.drop(start).joinToString(".")
-            db.rawQuery(
-                "SELECT 1 FROM candidates WHERE category = 'gambling' AND host = ? LIMIT 1",
-                arrayOf(suffix)
-            ).use { cursor ->
-                if (cursor.moveToFirst()) return true
-            }
-        }
-        return false
+        val normalized = ai.amoryg.guardian.core.policy.DomainRecord.normalizeHost(host) ?: return false
+        val labels = normalized.split('.')
+        val suffixes = labels.indices.map { start -> labels.drop(start).joinToString(".") }
+        val placeholders = suffixes.joinToString(",") { "?" }
+        return readableDatabase.rawQuery(
+            "SELECT 1 FROM candidates WHERE category = 'gambling' AND host IN ($placeholders) LIMIT 1",
+            suffixes.toTypedArray()
+        ).use { cursor -> cursor.moveToFirst() }
     }
 
     fun countGamblingCandidates(): Int {
