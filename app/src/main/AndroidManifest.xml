@@ -6,6 +6,7 @@
 
     <application
         android:allowBackup="false"
+        android:usesCleartextTraffic="false"
         android:label="AMORYG GUARDIAN AI"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
