@@ -81,7 +81,13 @@ class DomainAnalyzer(
         return try {
             IDN.toASCII(trimmed, IDN.USE_STD3_ASCII_RULES)
                 .lowercase(Locale.ROOT)
-                .takeIf { it.contains('.') && it.length <= 253 }
+                .takeIf { host ->
+                    host.length <= 253 &&
+                        host.split('.').size >= 2 &&
+                        host.split('.').all { label ->
+                            label.isNotEmpty() && label.length <= 63
+                        }
+                }
         } catch (_: IllegalArgumentException) {
             null
         }
