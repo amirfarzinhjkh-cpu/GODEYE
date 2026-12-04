@@ -136,15 +136,21 @@ class GuardianVpnService : VpnService() {
         if (packet.size < 28 || (packet[0].toInt() ushr 4 and 0x0f) != 4) return null
         val ipHeaderLength = (packet[0].toInt() and 0x0f) * 4
         if (ipHeaderLength < 20 || packet.size < ipHeaderLength + 8) return null
+        val ipTotalLength = readU16(packet, 2)
+        if (ipTotalLength < ipHeaderLength + 8 || ipTotalLength > packet.size) return null
+        // Do not parse fragmented IPv4 datagrams: this service has no reassembly layer.
+        val fragmentField = readU16(packet, 6)
+        if ((fragmentField and 0x3fff) != 0 || (fragmentField and 0x8000) != 0) return null
         if (packet[9].toInt() and 0xff != 17) return null // UDP only
         val udpOffset = ipHeaderLength
         val destinationPort = readU16(packet, udpOffset + 2)
         if (destinationPort != 53) return null
         val udpLength = readU16(packet, udpOffset + 4)
-        if (udpLength < 8 || udpOffset + udpLength > packet.size) return null
+        if (udpLength < 8 || udpOffset + udpLength > ipTotalLength) return null
         val dnsOffset = udpOffset + 8
         val dns = packet.copyOfRange(dnsOffset, udpOffset + udpLength)
         if (dns.size < 17 || (dns[2].toInt() and 0x80) != 0) return null
+        if ((dns[2].toInt() and 0x78) != 0 || readU16(dns, 4) != 1) return null
 
         val host = readDnsQuestionHost(dns) ?: return null
         return DnsQuery(
@@ -161,7 +167,8 @@ class GuardianVpnService : VpnService() {
         while (offset < dns.size) {
             val size = dns[offset++].toInt() and 0xff
             if (size == 0) break
-            if (size > 63 || offset + size > dns.size) return null
+            // Compression pointers and reserved label encodings are not valid in QNAME.
+            if ((size and 0xc0) != 0 || size > 63 || offset + size > dns.size) return null
             val label = dns.copyOfRange(offset, offset + size).toString(Charsets.US_ASCII)
             if (label.any { it !in ' '..'~' }) return null
             labels.add(label)
@@ -169,7 +176,9 @@ class GuardianVpnService : VpnService() {
             if (labels.size > 127) return null
         }
         if (labels.isEmpty() || offset + 4 > dns.size) return null
-        return labels.joinToString(".").lowercase()
+        val host = labels.joinToString(".").lowercase()
+        if (host.length > 253) return null
+        return host
     }
 
     private fun isBlocked(host: String): Boolean {
@@ -192,14 +201,29 @@ class GuardianVpnService : VpnService() {
     }
 
     private fun forwardDns(socket: DatagramSocket, query: ByteArray): ByteArray? {
-        val responseBuffer = ByteArray(4096)
+        if (query.size < 17 || (query[2].toInt() and 0x80) != 0) return null
+        val expectedId = readU16(query, 0)
+        val expectedHost = readDnsQuestionHost(query) ?: return null
         for (serverAddress in listOf("1.1.1.1", "8.8.8.8")) {
             try {
                 val server = InetAddress.getByName(serverAddress)
                 socket.send(DatagramPacket(query, query.size, server, 53))
+                val responseBuffer = ByteArray(4096)
                 val responsePacket = DatagramPacket(responseBuffer, responseBuffer.size)
                 socket.receive(responsePacket)
-                return responseBuffer.copyOf(responsePacket.length)
+
+                // Reject spoofed, stale, truncated, or unrelated DNS responses.
+                if (responsePacket.port != 53 ||
+                    !responsePacket.address.address.contentEquals(server.address) ||
+                    responsePacket.length < 17
+                ) continue
+                val response = responseBuffer.copyOf(responsePacket.length)
+                if (readU16(response, 0) != expectedId ||
+                    (response[2].toInt() and 0x80) == 0 ||
+                    readU16(response, 4) != 1 ||
+                    readDnsQuestionHost(response) != expectedHost
+                ) continue
+                return response
             } catch (_: SocketTimeoutException) {
                 // Try the secondary resolver before returning SERVFAIL.
             } catch (_: Exception) {
