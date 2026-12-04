@@ -9,6 +9,7 @@ import android.content.pm.ServiceInfo
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.Process
 import ai.amoryg.guardian.core.detection.DomainIntelStore
 import androidx.core.app.NotificationCompat
 import java.io.FileInputStream
@@ -89,7 +90,7 @@ class GuardianVpnService : VpnService() {
 
         tunnel = descriptor
         running.set(true)
-        getSharedPreferences("guardian_settings", MODE_PRIVATE).edit().putBoolean("vpn_active", true).apply()
+        getSharedPreferences("guardian_settings", MODE_PRIVATE).edit().putBoolean("vpn_active", true).putInt("vpn_pid", Process.myPid()).apply()
         worker = thread(name = "guardian-dns-tunnel", isDaemon = true) {
             processPackets(descriptor)
         }
