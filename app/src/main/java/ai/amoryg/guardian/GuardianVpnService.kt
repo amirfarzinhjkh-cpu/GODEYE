@@ -42,13 +42,17 @@ class GuardianVpnService : VpnService() {
     private val warnedCandidates = ConcurrentHashMap.newKeySet<String>()
     private val dohClient by lazy {
         OkHttpClient.Builder()
-            .dns { hostname ->
-                when (hostname.lowercase()) {
-                    DOH_CLOUDFLARE_HOST -> listOf(InetAddress.getByAddress(hostname, CLOUDFLARE_DOH_IP))
-                    DOH_GOOGLE_HOST -> listOf(InetAddress.getByAddress(hostname, GOOGLE_DOH_IP))
-                    else -> Dns.SYSTEM.lookup(hostname)
+            .dns(object : Dns {
+                override fun lookup(hostname: String): List<InetAddress> {
+                    return when {
+                        hostname.equals(DOH_CLOUDFLARE_HOST, ignoreCase = true) ->
+                            listOf(InetAddress.getByAddress(hostname, CLOUDFLARE_DOH_IP))
+                        hostname.equals(DOH_GOOGLE_HOST, ignoreCase = true) ->
+                            listOf(InetAddress.getByAddress(hostname, GOOGLE_DOH_IP))
+                        else -> Dns.SYSTEM.lookup(hostname)
+                    }
                 }
-            }
+            })
             .connectTimeout(3, TimeUnit.SECONDS)
             .readTimeout(3, TimeUnit.SECONDS)
             .callTimeout(5, TimeUnit.SECONDS)
