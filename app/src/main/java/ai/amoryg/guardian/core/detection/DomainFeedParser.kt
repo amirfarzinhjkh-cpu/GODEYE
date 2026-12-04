@@ -15,7 +15,8 @@ internal object DomainFeedParser {
         val uncommented = line.substringBefore("#").trim()
         if (uncommented.isEmpty()) return emptySet()
         val tokens = uncommented.split(Regex("\\s+")).filter { it.isNotBlank() }
-        if (tokens.size > 1 && tokens.first() in hostsFileAddresses) {
+        if (tokens.firstOrNull() in hostsFileAddresses) {
+            if (tokens.size == 1) return emptySet()
             return tokens.drop(1).mapNotNull { token ->
                 DomainRecord.normalizeHost(token.removePrefix("*.").removePrefix("."))
             }.toSet()
