@@ -13,10 +13,13 @@ import ai.amoryg.guardian.core.detection.DomainIntelStore
 import androidx.core.app.NotificationCompat
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.net.DatagramPacket
-import java.net.DatagramSocket
 import java.net.InetAddress
-import java.net.SocketTimeoutException
+import java.util.concurrent.TimeUnit
+import okhttp3.Dns
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
@@ -36,6 +39,20 @@ class GuardianVpnService : VpnService() {
     private val running = AtomicBoolean(false)
     private val intelStore by lazy { DomainIntelStore(this) }
     private val warnedCandidates = ConcurrentHashMap.newKeySet<String>()
+    private val dohClient by lazy {
+        OkHttpClient.Builder()
+            .dns { hostname ->
+                when (hostname.lowercase()) {
+                    DOH_CLOUDFLARE_HOST -> listOf(InetAddress.getByAddress(hostname, CLOUDFLARE_DOH_IP))
+                    DOH_GOOGLE_HOST -> listOf(InetAddress.getByAddress(hostname, GOOGLE_DOH_IP))
+                    else -> Dns.SYSTEM.lookup(hostname)
+                }
+            }
+            .connectTimeout(3, TimeUnit.SECONDS)
+            .readTimeout(3, TimeUnit.SECONDS)
+            .callTimeout(5, TimeUnit.SECONDS)
+            .build()
+    }
     private var worker: Thread? = null
     @Volatile private var latestStartId: Int = 0
 
@@ -77,15 +94,9 @@ class GuardianVpnService : VpnService() {
     }
 
     private fun processPackets(descriptor: ParcelFileDescriptor) {
-        var upstream: DatagramSocket? = null
         try {
             val input = FileInputStream(descriptor.fileDescriptor)
             val output = FileOutputStream(descriptor.fileDescriptor)
-            val socket = DatagramSocket()
-            upstream = socket
-            if (!protect(socket)) throw IllegalStateException("Unable to protect DNS upstream socket")
-            socket.soTimeout = 1200
-
             val buffer = ByteArray(32767)
             while (running.get()) {
                 val length = input.read(buffer)
@@ -98,7 +109,7 @@ class GuardianVpnService : VpnService() {
                 val response = if (isBlocked(parsed.host)) {
                     makeDnsError(parsed.dnsPayload, 3)
                 } else {
-                    forwardDns(socket, parsed.dnsPayload) ?: makeDnsError(parsed.dnsPayload, 2)
+                    forwardDns(parsed.dnsPayload) ?: makeDnsError(parsed.dnsPayload, 2)
                 }
 
                 val replyPacket = buildIpv4UdpPacket(
@@ -114,7 +125,6 @@ class GuardianVpnService : VpnService() {
             // The system may close the TUN or revoke VPN permission at any time.
         } finally {
             running.set(false)
-            try { upstream?.close() } catch (_: Exception) {}
             try { descriptor.close() } catch (_: Exception) {}
             if (tunnel === descriptor) tunnel = null
             worker = null
@@ -214,39 +224,46 @@ class GuardianVpnService : VpnService() {
         return response
     }
 
-    private fun forwardDns(socket: DatagramSocket, query: ByteArray): ByteArray? {
+    private fun forwardDns(query: ByteArray): ByteArray? {
         if (query.size < 17 || (query[2].toInt() and 0x80) != 0) return null
         val expectedId = readU16(query, 0)
         val expectedHost = readDnsQuestionHost(query) ?: return null
-        for (serverAddress in listOf("1.1.1.1", "8.8.8.8")) {
+        val endpoints = listOf(
+            DOH_CLOUDFLARE_URL,
+            DOH_GOOGLE_URL
+        )
+        for (endpoint in endpoints) {
             try {
-                val server = InetAddress.getByName(serverAddress)
-                socket.send(DatagramPacket(query, query.size, server, 53))
-                val responseBuffer = ByteArray(4096)
-                val responsePacket = DatagramPacket(responseBuffer, responseBuffer.size)
-                socket.receive(responsePacket)
-
-                // Reject spoofed, stale, truncated, or unrelated DNS responses.
-                if (responsePacket.port != 53 ||
-                    !responsePacket.address.address.contentEquals(server.address) ||
-                    responsePacket.length < 17
-                ) continue
-                val response = responseBuffer.copyOf(responsePacket.length)
-                val queryQuestionEnd = dnsQuestionEnd(query) ?: return null
-                val responseQuestionEnd = dnsQuestionEnd(response) ?: continue
-                if (readU16(response, 0) != expectedId ||
-                    (response[2].toInt() and 0x80) == 0 ||
-                    (response[2].toInt() and 0x78) != (query[2].toInt() and 0x78) ||
-                    readDnsQuestionHost(response) != expectedHost ||
-                    responseQuestionEnd - 12 != queryQuestionEnd - 12 ||
-                    readU16(response, responseQuestionEnd - 4) != readU16(query, queryQuestionEnd - 4) ||
-                    readU16(response, responseQuestionEnd - 2) != readU16(query, queryQuestionEnd - 2)
-                ) continue
-                return response
-            } catch (_: SocketTimeoutException) {
-                // Try the secondary resolver before returning SERVFAIL.
+                val request = Request.Builder()
+                    .url(endpoint)
+                    .header("Accept", DOH_MIME)
+                    .post(query.toRequestBody(DOH_MEDIA_TYPE))
+                    .build()
+                dohClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@use
+                    val contentType = response.header("Content-Type")
+                        ?.substringBefore(';')?.trim()
+                    if (!contentType.equals(DOH_MIME, ignoreCase = true)) return@use
+                    val body = response.body ?: return@use
+                    if (body.contentLength() > MAX_DNS_RESPONSE_BYTES) return@use
+                    val dnsResponse = body.bytes()
+                    if (dnsResponse.size > MAX_DNS_RESPONSE_BYTES ||
+                        dnsResponse.size < 17 ||
+                        readU16(dnsResponse, 0) != expectedId
+                    ) return@use
+                    val queryQuestionEnd = dnsQuestionEnd(query) ?: return@use
+                    val responseQuestionEnd = dnsQuestionEnd(dnsResponse) ?: return@use
+                    if ((dnsResponse[2].toInt() and 0x80) == 0 ||
+                        (dnsResponse[2].toInt() and 0x78) != (query[2].toInt() and 0x78) ||
+                        readDnsQuestionHost(dnsResponse) != expectedHost ||
+                        responseQuestionEnd - 12 != queryQuestionEnd - 12 ||
+                        readU16(dnsResponse, responseQuestionEnd - 4) != readU16(query, queryQuestionEnd - 4) ||
+                        readU16(dnsResponse, responseQuestionEnd - 2) != readU16(query, queryQuestionEnd - 2)
+                    ) return@use
+                    return dnsResponse
+                }
             } catch (_: Exception) {
-                // A resolver may be unreachable on the current network.
+                // Try the second encrypted resolver; never fall back to plaintext DNS.
             }
         }
         return null
@@ -368,6 +385,15 @@ class GuardianVpnService : VpnService() {
         private const val WARNING_CHANNEL_ID = "guardian_gambling_warnings"
         private const val WARNING_NOTIFICATION_BASE = 9000
         private const val NOTIFICATION_ID = 7312
+        private const val DOH_CLOUDFLARE_HOST = "cloudflare-dns.com"
+        private const val DOH_GOOGLE_HOST = "dns.google"
+        private const val DOH_CLOUDFLARE_URL = "https://cloudflare-dns.com/dns-query"
+        private const val DOH_GOOGLE_URL = "https://dns.google/dns-query"
+        private const val DOH_MIME = "application/dns-message"
+        private const val MAX_DNS_RESPONSE_BYTES = 4096L
+        private val DOH_MEDIA_TYPE = DOH_MIME.toMediaType()
+        private val CLOUDFLARE_DOH_IP = byteArrayOf(1, 1, 1, 1)
+        private val GOOGLE_DOH_IP = byteArrayOf(8, 8, 8, 8)
         private const val TUN_ADDRESS = "10.111.0.2"
         private const val DNS_GATEWAY = "10.111.0.1"
         private val DNS_GATEWAY_IP = byteArrayOf(10, 111, 0, 1)
