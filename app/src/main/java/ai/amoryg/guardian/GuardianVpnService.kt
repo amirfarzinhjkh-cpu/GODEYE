@@ -82,12 +82,14 @@ class GuardianVpnService : VpnService() {
         }
 
         if (descriptor == null) {
+            getSharedPreferences("guardian_settings", MODE_PRIVATE).edit().putBoolean("vpn_active", false).apply()
             stopSelfResult(startId)
             return
         }
 
         tunnel = descriptor
         running.set(true)
+        getSharedPreferences("guardian_settings", MODE_PRIVATE).edit().putBoolean("vpn_active", true).apply()
         worker = thread(name = "guardian-dns-tunnel", isDaemon = true) {
             processPackets(descriptor)
         }
@@ -126,7 +128,10 @@ class GuardianVpnService : VpnService() {
         } finally {
             running.set(false)
             try { descriptor.close() } catch (_: Exception) {}
-            if (tunnel === descriptor) tunnel = null
+            if (tunnel === descriptor) {
+                tunnel = null
+                getSharedPreferences("guardian_settings", MODE_PRIVATE).edit().putBoolean("vpn_active", false).apply()
+            }
             worker = null
             // Stop only against the newest start request. A stale worker must not
             // stop a service instance that received a later start command.
@@ -375,6 +380,7 @@ class GuardianVpnService : VpnService() {
         running.set(false)
         try { tunnel?.close() } catch (_: Exception) {}
         tunnel = null
+        getSharedPreferences("guardian_settings", MODE_PRIVATE).edit().putBoolean("vpn_active", false).apply()
         worker?.interrupt()
         worker = null
     }
