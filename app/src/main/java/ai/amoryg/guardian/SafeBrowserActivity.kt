@@ -144,10 +144,11 @@ class SafeBrowserActivity : Activity() {
     private fun openAddress() {
         val raw = addressBar.text.toString().trim()
         if (raw.isEmpty()) return
-        val candidate = if (raw.contains("://")) raw else if (raw.contains(" ")) {
-            "https://duckduckgo.com/?q=" + URLEncoder.encode(raw, "UTF-8")
-        } else {
-            "https://$raw"
+        val candidate = when {
+            raw.startsWith("http://", ignoreCase = true) -> "https://" + raw.substringAfter("://")
+            raw.contains("://") -> raw
+            raw.contains(" ") -> "https://duckduckgo.com/?q=" + URLEncoder.encode(raw, "UTF-8")
+            else -> "https://$raw"
         }
         navigateSafely(candidate)
     }
@@ -165,7 +166,7 @@ class SafeBrowserActivity : Activity() {
         } catch (_: Exception) {
             null
         }
-        if (scheme != "http" && scheme != "https") {
+        if (scheme != "https") {
             Toast.makeText(this, "این نوع پیوند در مرورگر امن پشتیبانی نمی‌شود.", Toast.LENGTH_SHORT).show()
             return true
         }
