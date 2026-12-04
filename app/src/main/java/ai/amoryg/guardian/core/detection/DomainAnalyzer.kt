@@ -58,9 +58,17 @@ class DomainAnalyzer(
             val authority = URI(candidate).rawAuthority ?: return null
             val withoutUserInfo = authority.substringAfterLast('@')
             if (withoutUserInfo.startsWith("[")) return null
-            val host = if (withoutUserInfo.count { it == ':' } == 1) {
-                withoutUserInfo.substringBeforeLast(':')
-            } else withoutUserInfo
+            val colonCount = withoutUserInfo.count { it == ':' }
+            val host = when (colonCount) {
+                0 -> withoutUserInfo
+                1 -> {
+                    val (hostname, portText) = withoutUserInfo.split(':', limit = 2)
+                    val port = portText.toIntOrNull() ?: return null
+                    if (hostname.isEmpty() || port !in 0..65535) return null
+                    hostname
+                }
+                else -> return null
+            }
             normalizeDomain(host)
         } catch (_: Exception) {
             null
