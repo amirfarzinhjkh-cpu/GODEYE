@@ -161,24 +161,39 @@ class GuardianVpnService : VpnService() {
         )
     }
 
+    private fun dnsQuestionEnd(dns: ByteArray): Int? {
+        if (dns.size < 17 || readU16(dns, 4) != 1) return null
+        var offset = 12
+        var wireNameLength = 1
+        var labelCount = 0
+        while (true) {
+            if (offset >= dns.size) return null
+            val size = dns[offset++].toInt() and 0xff
+            if (size == 0) break
+            // Compression pointers and reserved label encodings are not valid in QNAME.
+            if ((size and 0xc0) != 0 || size > 63 || offset + size > dns.size) return null
+            wireNameLength += size + 1
+            if (wireNameLength > 255) return null
+            if (dns.copyOfRange(offset, offset + size).any { (it.toInt() and 0xff) !in 0x21..0x7e }) return null
+            offset += size
+            labelCount++
+            if (labelCount > 127) return null
+        }
+        if (labelCount == 0 || offset + 4 > dns.size) return null
+        return offset + 4
+    }
+
     private fun readDnsQuestionHost(dns: ByteArray): String? {
+        if (dnsQuestionEnd(dns) == null) return null
         var offset = 12
         val labels = mutableListOf<String>()
         while (offset < dns.size) {
             val size = dns[offset++].toInt() and 0xff
             if (size == 0) break
-            // Compression pointers and reserved label encodings are not valid in QNAME.
-            if ((size and 0xc0) != 0 || size > 63 || offset + size > dns.size) return null
-            val label = dns.copyOfRange(offset, offset + size).toString(Charsets.US_ASCII)
-            if (label.any { it !in ' '..'~' }) return null
-            labels.add(label)
+            labels.add(dns.copyOfRange(offset, offset + size).toString(Charsets.US_ASCII))
             offset += size
-            if (labels.size > 127) return null
         }
-        if (labels.isEmpty() || offset + 4 > dns.size) return null
-        val host = labels.joinToString(".").lowercase()
-        if (host.length > 253) return null
-        return host
+        return labels.joinToString(".").lowercase().takeIf { it.length <= 253 }
     }
 
     private fun isBlocked(host: String): Boolean {
@@ -218,10 +233,15 @@ class GuardianVpnService : VpnService() {
                     responsePacket.length < 17
                 ) continue
                 val response = responseBuffer.copyOf(responsePacket.length)
+                val queryQuestionEnd = dnsQuestionEnd(query) ?: return null
+                val responseQuestionEnd = dnsQuestionEnd(response) ?: continue
                 if (readU16(response, 0) != expectedId ||
                     (response[2].toInt() and 0x80) == 0 ||
-                    readU16(response, 4) != 1 ||
-                    readDnsQuestionHost(response) != expectedHost
+                    (response[2].toInt() and 0x78) != (query[2].toInt() and 0x78) ||
+                    readDnsQuestionHost(response) != expectedHost ||
+                    responseQuestionEnd - 12 != queryQuestionEnd - 12 ||
+                    !response.copyOfRange(12, responseQuestionEnd)
+                        .contentEquals(query.copyOfRange(12, queryQuestionEnd))
                 ) continue
                 return response
             } catch (_: SocketTimeoutException) {
