@@ -10,6 +10,7 @@
         android:label="AMORYG GUARDIAN AI"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <meta-data android:name="android.webkit.WebView.EnableSafeBrowsing" android:value="true" />
         <activity
             android:name=".SafeBrowserActivity"
             android:exported="false" />
