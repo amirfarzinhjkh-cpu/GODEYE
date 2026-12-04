@@ -55,6 +55,15 @@ class DomainAnalyzerTest {
         assertNull(DomainAnalyzer().analyze("https://[2001:db8::1]/"))
     }
 
+    @Test fun rejectsEmptyDnsLabels() {
+        assertNull(DomainAnalyzer().analyze("https://bad..example"))
+    }
+
+    @Test fun rejectsDnsLabelsLongerThan63Characters() {
+        val longLabel = "a".repeat(64)
+        assertNull(DomainAnalyzer().analyze("https://$longLabel.example"))
+    }
+
     @Test fun rejectsMalformedInput() {
         assertNull(DomainAnalyzer().analyze("not a domain"))
     }
