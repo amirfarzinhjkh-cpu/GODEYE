@@ -8,6 +8,10 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
+import android.webkit.SslErrorHandler
+import android.net.http.SslError
+import android.webkit.SafeBrowsingResponse
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
@@ -84,6 +88,7 @@ class SafeBrowserActivity : Activity() {
             allowFileAccess = false
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            safeBrowsingEnabled = true
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
         }
@@ -95,6 +100,36 @@ class SafeBrowserActivity : Activity() {
             @Suppress("DEPRECATION")
             override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
                 return inspectNavigation(view, url)
+            }
+
+            override fun onReceivedSslError(
+                view: WebView,
+                handler: SslErrorHandler,
+                error: SslError
+            ) {
+                // Never let users bypass certificate validation from this browser.
+                handler.cancel()
+                Toast.makeText(this@SafeBrowserActivity, "گواهی امنیتی سایت معتبر نیست؛ اتصال متوقف شد.", Toast.LENGTH_LONG).show()
+            }
+
+            override fun onSafeBrowsingHit(
+                view: WebView,
+                request: WebResourceRequest,
+                threatType: Int,
+                callback: SafeBrowsingResponse
+            ) {
+                callback.backToSafety(true)
+                Toast.makeText(this@SafeBrowserActivity, "Google Safe Browsing این صفحه را خطرناک تشخیص داد.", Toast.LENGTH_LONG).show()
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView,
+                detail: RenderProcessGoneDetail
+            ): Boolean {
+                (view.parent as? ViewGroup)?.removeView(view)
+                view.destroy()
+                Toast.makeText(this@SafeBrowserActivity, "پردازش مرورگر متوقف شد؛ صفحه را دوباره باز کن.", Toast.LENGTH_LONG).show()
+                return true
             }
         }
 
