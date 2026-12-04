@@ -1,6 +1,7 @@
 package ai.amoryg.guardian
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.Intent
@@ -29,6 +30,10 @@ class MainActivity : Activity() {
     private lateinit var countLabel: TextView
     private lateinit var intelCountLabel: TextView
     private lateinit var domainInput: EditText
+    private lateinit var statusDot: TextView
+    private lateinit var statusBadge: TextView
+    private lateinit var statusTitle: TextView
+    private lateinit var statusDescription: TextView
 
     private val bg = Color.rgb(9, 11, 16)
     private val surface = Color.rgb(19, 23, 31)
@@ -69,35 +74,51 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val statusDot = TextView(this).apply {
+        statusDot = TextView(this).apply {
             text = "●"
             textSize = 14f
             setTextColor(accent)
         }
         statusTop.addView(statusDot, LinearLayout.LayoutParams(dp(24), ViewGroup.LayoutParams.WRAP_CONTENT))
         statusTop.addView(label("وضعیت فعلی", 12, muted, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        statusTop.addView(label("نسخه آزمایشی", 11, accent, true).apply {
+        statusBadge = label("خاموش", 11, accent, true).apply {
             background = rounded(Color.rgb(59, 24, 34), 30)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-        })
+        }
+        statusTop.addView(statusBadge)
         statusCard.addView(statusTop)
-        statusCard.addView(label("محافظت DNS آزمایشی", 19, white, true).apply {
+        statusTitle = label("محافظت DNS خاموش است", 19, white, true).apply {
             setPadding(0, dp(15), 0, dp(5))
-        })
-        statusCard.addView(label("با فعال‌سازی، فقط درخواست‌های DNS روی IPv4 برای دامنه‌های صریحاً مسدودشده بررسی می‌شوند.", 12, muted).apply {
+        }
+        statusCard.addView(statusTitle)
+        statusDescription = label("با فعال‌سازی، فقط درخواست‌های DNS روی IPv4 برای دامنه‌های صریحاً مسدودشده بررسی می‌شوند.", 12, muted).apply {
             setLineSpacing(dp(3).toFloat(), 1f)
-        })
+        }
+        statusCard.addView(statusDescription)
         content.addView(statusCard, marginParams(bottom = 12))
 
         val protectButton = actionButton("فعال‌سازی محافظت DNS", accent, white)
         protectButton.setOnClickListener {
-            if (Build.VERSION.SDK_INT >= 33 &&
-                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            ) {
-                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_REQUEST_CODE)
-            } else {
-                requestVpnAuthorization()
-            }
+            AlertDialog.Builder(this)
+                .setTitle("شفافیت و حریم خصوصی")
+                .setMessage(
+                    "GUARDIAN فقط درخواست‌های DNS روی IPv4 را بررسی می‌کند. " +
+                        "برای دامنه‌های مجاز، درخواست تبدیل نام به IP از طریق DNS رمزنگاری‌شده " +
+                        "(HTTPS) به Cloudflare یا Google ارسال می‌شود. " +
+                        "این برنامه سابقه مرور را به سرور AMORYG ارسال نمی‌کند. " +
+                        "فعال‌سازی VPN فقط پس از تأیید مجوز سیستمی انجام می‌شود."
+                )
+                .setNegativeButton("انصراف", null)
+                .setPositiveButton("ادامه و درخواست مجوز") { _, _ ->
+                    if (Build.VERSION.SDK_INT >= 33 &&
+                        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_REQUEST_CODE)
+                    } else {
+                        requestVpnAuthorization()
+                    }
+                }
+                .show()
         }
         content.addView(protectButton, marginParams(height = dp(52), bottom = 8))
 
@@ -242,6 +263,27 @@ class MainActivity : Activity() {
         }
         setContentView(scroll)
         scroll.requestApplyInsets()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::statusDot.isInitialized) refreshProtectionStatus()
+    }
+
+    private fun refreshProtectionStatus() {
+        val active = preferences.getBoolean("vpn_active", false)
+        val green = Color.rgb(55, 190, 125)
+        val badgeBg = if (active) Color.rgb(19, 55, 43) else Color.rgb(59, 24, 34)
+        statusDot.setTextColor(if (active) green else accent)
+        statusBadge.text = if (active) "فعال" else "خاموش"
+        statusBadge.setTextColor(if (active) green else accent)
+        statusBadge.background = rounded(badgeBg, 30)
+        statusTitle.text = if (active) "محافظت DNS فعال است" else "محافظت DNS خاموش است"
+        statusDescription.text = if (active) {
+            "تونل محلی فعال است. دامنه‌های مسدودشده بررسی می‌شوند؛ DNS مجاز با HTTPS رمزنگاری‌شده به سرویس‌دهنده انتخابی ارسال می‌شود."
+        } else {
+            "با فعال‌سازی، فقط درخواست‌های DNS روی IPv4 برای دامنه‌های صریحاً مسدودشده بررسی می‌شوند."
+        }
     }
 
     override fun onRequestPermissionsResult(
