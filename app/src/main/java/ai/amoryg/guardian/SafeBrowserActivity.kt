@@ -1,6 +1,7 @@
 package ai.amoryg.guardian
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import android.app.AlertDialog
 import android.graphics.Color
 import android.os.Bundle
@@ -27,7 +28,7 @@ import ai.amoryg.guardian.core.detection.RiskSignals
 import java.net.URLEncoder
 import java.util.Locale
 
-class SafeBrowserActivity : Activity() {
+class SafeBrowserActivity : ComponentActivity() {
     private lateinit var addressBar: EditText
     private lateinit var webView: WebView
     private lateinit var analyzer: DomainAnalyzer
@@ -139,6 +140,7 @@ class SafeBrowserActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
         setContentView(root)
+        installBackNavigation()
     }
 
     private fun openAddress() {
@@ -223,13 +225,16 @@ class SafeBrowserActivity : Activity() {
             .show()
     }
 
-    @Suppress("DEPRECATION")
-    override fun onBackPressed() {
-        if (::webView.isInitialized && webView.canGoBack()) {
-            webView.goBack()
-        } else {
-            super.onBackPressed()
-        }
+    private fun installBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (::webView.isInitialized && webView.canGoBack()) {
+                    webView.goBack()
+                } else {
+                    finish()
+                }
+            }
+        })
     }
 
     override fun onDestroy() {
